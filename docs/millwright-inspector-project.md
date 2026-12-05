@@ -1211,10 +1211,14 @@ writes to `~/.claude/`; `--project-shared` writes to the committed `.claude/sett
 (warned — the wrapper's baked-in path is machine-specific). The renderer (`scripts/info-bar.sh`)
 is pull-only — not a hook, not a writer; it reads stdin JSON, parses `quest/active.md` +
 `progress.md` once, prints one line (`mi-workflow · <feature> · Stage <N> · <stage-name>`),
-and exits 0. Outside an mi-workspace it prints nothing. (v1.9.0) When the cycle's
-top-level `auto-mode` is `true`, the line gains an ` AUTO` suffix — read from the
-already-parsed frontmatter block, not by shelling out to `auto.sh`, to stay inside the
-≤ 100 ms hot-path budget.
+and exits 0. Outside an mi-workspace it prints nothing. (v1.9.0) When the mode in force
+is auto, the line gains an ` AUTO` suffix; *(1.19.0)* in express mode, an ` EXPRESS`
+suffix. The mode is read as `auto.sh is-on` reads it — the active feature's pinned
+`feature-mode`, or for a pre-1.19.0 record the live `auto-mode` alone; between features
+the cycle's `auto-mode` / `express-mode` switches, auto winning — so a switch made
+mid-feature shows from the next todo item. It is read from the already-parsed
+frontmatter block, not by shelling out to `auto.sh`, to stay inside the ≤ 100 ms
+hot-path budget.
 
 ### 7.2 Cycle-level command
 

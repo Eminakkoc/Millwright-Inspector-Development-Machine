@@ -181,10 +181,20 @@ progress_block = read_frontmatter_block(progress_path)
 if progress_block is None:
     print(render_unreadable(slug)); sys.exit(0)
 
-# Auto-mode badge (v1.9.0). Same top-level field `auto.sh is-on` reads via
-# `progress.sh get-top auto-mode` — read directly here (progress_block is
-# already parsed) rather than shelling out, to stay inside the hot-path budget.
-auto_badge = " AUTO" if yaml_top_level(progress_block, "auto-mode") == "true" else ""
+# Mode badge: " AUTO" (v1.9.0) or " EXPRESS" (1.19.0). The mode is read the way
+# `auto.sh is-on` reads it: between features the two cycle switches, auto
+# winning; while a feature is active its pinned feature-mode (below). Read
+# directly here (progress_block is already parsed) rather than shelling out,
+# to stay inside the hot-path budget.
+BADGES = {"auto": " AUTO", "express": " EXPRESS"}
+live_auto = yaml_top_level(progress_block, "auto-mode") == "true"
+if live_auto:
+    mode = "auto"
+elif yaml_top_level(progress_block, "express-mode") == "true":
+    mode = "express"
+else:
+    mode = "default"
+auto_badge = BADGES.get(mode, "")
 
 active_top = yaml_top_level(progress_block, "active")
 nested_feature = yaml_nested(progress_block, "active", "feature")
@@ -202,6 +212,17 @@ try:
     stage = int(nested_stage)
 except ValueError:
     print(render_unreadable(slug)); sys.exit(0)
+
+# While a feature is active: its pinned feature-mode, so a switch made
+# mid-feature shows from the next todo item. A record activated before 1.19.0
+# has none and follows only the live auto-mode switch; absent and null are
+# both "not set", never express.
+pinned = (yaml_nested(progress_block, "active", "feature-mode") or "").strip(chr(34) + chr(39))
+if pinned in ("default", "auto", "express"):
+    mode = pinned
+else:
+    mode = "auto" if live_auto else "default"
+auto_badge = BADGES.get(mode, "")
 
 todo_block = read_frontmatter_block(os.path.join(data_root, "quest", slug, "todo-list.md"))
 ft_name = yaml_top_level(todo_block, "feature-test") if todo_block else None

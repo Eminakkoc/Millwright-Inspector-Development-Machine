@@ -1582,6 +1582,59 @@ assert_contains "mi-plan-implementation: express always plans direct" commands/m
 assert_contains "mi-continue: the failed install answer is recorded only after the failure" commands/mi-continue.md \
   'Only after the install has actually failed, record it:'
 
+# ---- Status line: the AUTO / EXPRESS badge (1.19.0, from MIDM e7cc219) ------------
+# v1's status line is scripts/info-bar.sh. It reads the mode the way auto.sh
+# is-on does: an active feature's pinned feature-mode, else (a pre-1.19.0
+# record) the live auto-mode alone; between features the two cycle switches,
+# auto winning.
+
+IB="$REPO_ROOT/scripts/info-bar.sh"
+# bar <sandbox>: the status line info-bar.sh prints for that project.
+bar() {
+  printf '{"workspace":{"project_dir":"%s"}}' "$1" \
+    | MI_DATA_ROOT="$1/millwright-inspector" bash "$IB" 2>&1
+}
+CYCLE_LINE="mi-workflow · cycle 2026-09-25-demo · Stage 1 · quest generated"
+ALPHA_LINE="mi-workflow · alpha · Stage 2 · blueprint"
+
+t="info-bar: a cycle between features shows EXPRESS"
+sb="$(make_sandbox)"
+run_in "$sb" "$A" express-switch on >/dev/null 2>&1
+out="$(bar "$sb")"
+[[ "$out" == "$CYCLE_LINE EXPRESS" ]] && ok "$t" || ng "$t" "out=[$out]"
+
+t="info-bar: auto wins when both switches are on"
+sb="$(make_sandbox)"
+run_in "$sb" "$P" set-top auto-mode=true express-mode=true >/dev/null 2>&1
+out="$(bar "$sb")"
+[[ "$out" == "$CYCLE_LINE AUTO" ]] && ok "$t" || ng "$t" "out=[$out]"
+
+t="info-bar: a feature pinned express keeps EXPRESS after /mi-express off"
+sb="$(make_sandbox)"
+run_in "$sb" "$A" express-switch on >/dev/null 2>&1
+run_in "$sb" "$P" activate >/dev/null 2>&1
+a="$(bar "$sb")"
+run_in "$sb" "$A" express-switch off >/dev/null 2>&1
+b="$(bar "$sb")"
+[[ "$a|$b" == "$ALPHA_LINE EXPRESS|$ALPHA_LINE EXPRESS" ]] && ok "$t" || ng "$t" "got [$a|$b]"
+
+t="info-bar: a default feature shows no AUTO after a mid-feature /mi-auto on"
+sb="$(make_sandbox)"
+run_in "$sb" "$P" activate >/dev/null 2>&1
+run_in "$sb" "$A" switch on direct >/dev/null 2>&1
+out="$(bar "$sb")"
+[[ "$out" == "$ALPHA_LINE" ]] && ok "$t" || ng "$t" "out=[$out]"
+
+t="info-bar: a pre-1.19.0 record follows only the live auto-mode switch"
+sb="$(make_sandbox)"
+run_in "$sb" "$P" activate >/dev/null 2>&1
+strip_pins "$sb"
+run_in "$sb" "$P" set-top express-mode=true >/dev/null 2>&1
+a="$(bar "$sb")"
+run_in "$sb" "$P" set-top auto-mode=true express-mode=false >/dev/null 2>&1
+b="$(bar "$sb")"
+[[ "$a|$b" == "$ALPHA_LINE|$ALPHA_LINE AUTO" ]] && ok "$t" || ng "$t" "got [$a|$b]"
+
 # ---- end of tests --------------------------------------------------------------
 echo
 echo "auto-mode: $pass passed, $fail failed"
