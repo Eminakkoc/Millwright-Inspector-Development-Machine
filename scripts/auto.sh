@@ -14,10 +14,12 @@
 # live auto-mode switch.
 #
 # Usage:
-#   auto.sh is-on                                   # exit 0 when the mode in force is auto: the
-#                                                 # active feature's pinned mode, or between
-#                                                 # features the cycle's mode; 1 otherwise
-#                                                 # (no cycle / missing field / unreadable = off)
+#   auto.sh is-on                                   # exit 0 when the mode in force is auto or
+#                                                 # express (1.19.0): the active feature's pinned
+#                                                 # mode, or between features the cycle's mode;
+#                                                 # 1 otherwise (no cycle / missing field /
+#                                                 # unreadable = off). Express-only answers check
+#                                                 # `progress.sh get feature-mode`, not this.
 #   auto.sh answer "<prompt>" "<answer>" [--cmd <cmd>]
 #                                                 # prints `auto: <prompt> → <answer>` and appends
 #                                                 # an `auto-answer` ledger row (stage = active
@@ -31,7 +33,8 @@
 #   auto.sh express-switch [on|off]               # /mi-express backend. The argument, trimmed,
 #                                                 # must be exactly on, off or empty (status);
 #                                                 # anything else prints the usage line and
-#                                                 # changes nothing. `on` also turns auto off.
+#                                                 # changes nothing. `on` also turns auto off
+#                                                 # and prints the auto_clear note every time.
 #                                                 # A switch made while a feature is active
 #                                                 # (either command) writes only the cycle
 #                                                 # switches and prints the next-item line.
@@ -41,7 +44,10 @@
 #                                                 # the live auto switch), else the cycle's
 #                                                 # mode; default when no cycle is active.
 #   auto.sh planning-mode                         # prints the stage-3 planning mode auto mode
-#                                                 # uses. Active feature: its own stage-2 pick,
+#                                                 # uses. Express (active feature pinned express,
+#                                                 # or between features the cycle's mode):
+#                                                 # always direct, ahead of any pick.
+#                                                 # Active feature: its own stage-2 pick,
 #                                                 # else feature-planning-mode, else
 #                                                 # brainstorming (pre-1.19.0 record: the live
 #                                                 # auto-planning-mode). Between features:
@@ -128,8 +134,13 @@ current_mode() {
   fi
 }
 
+# Auto and express both count as on (1.19.0): express keeps every auto-mode
+# answer unless an express rule of its own says otherwise.
 auto_is_on() {
-  [[ "$(current_mode)" == "auto" ]]
+  case "$(current_mode)" in
+    auto|express) return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
 # While a feature is active: its own stage-2 pick (none = unset), else the
@@ -265,6 +276,7 @@ case "$cmd" in
           || mi_die "could not write express-mode"
         ledger_row "/mi-express" "express-mode-switch" "express-mode → on"
         echo "express mode ON"
+        echo "Express clears at each gate only while the plugin's \`auto_clear\` setting is on (the default); with it off, each gate stops for you."
         next_item_line
         ;;
       off)
@@ -292,7 +304,11 @@ case "$cmd" in
     ;;
 
   planning-mode)
-    if has_active; then
+    # Express implements straight from the blueprint: direct, ahead of any
+    # per-feature pick (1.19.0, ANS-001).
+    if [[ "$(current_mode)" == "express" ]]; then
+      echo direct
+    elif has_active; then
       feature_planning_mode
     else
       auto_planning_mode

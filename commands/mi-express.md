@@ -22,7 +22,7 @@ Toggles the cycle-wide `express-mode` switch stored at the top level of the acti
 
    The script checks the argument itself: trimmed of surrounding spaces it must be exactly `on`, `off` or empty. Empty shows the state (`express mode: on` / `express mode: off`, and while a feature is active, the mode that feature runs in). Anything else — another word, a different case, extra words — prints `usage: /mi-express [on|off]` and changes nothing.
 
-2. Relay its output verbatim. On a non-zero exit, relay the error and stop.
+2. Relay its output verbatim. On a non-zero exit, relay the error and stop. `on` prints `express mode ON` and then, every time — also when express was already on — the line "Express clears at each gate only while the plugin's `auto_clear` setting is on (the default); with it off, each gate stops for you." Clear gates follow that setting in express as in auto mode; the line never reads it, so it is true either way.
 
 ## When a switch takes effect
 

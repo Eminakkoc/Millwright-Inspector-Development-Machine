@@ -546,7 +546,7 @@ When `--express` was given in Step 1, turn express mode on at the same point ins
 "$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" express-switch on
 ```
 
-It prints `express mode ON`.
+It prints `express mode ON`, then the line "Express clears at each gate only while the plugin's `auto_clear` setting is on (the default); with it off, each gate stops for you." Relay both.
 
 When the inspector chose Claude at Step 0.5, save it right after `init`:
 
