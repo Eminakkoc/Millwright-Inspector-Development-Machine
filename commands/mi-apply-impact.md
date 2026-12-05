@@ -477,7 +477,7 @@ When Phase E of the auto-fired review declined or kept any scope-expanding propo
 
 Empty groups print nothing. On the `check-current=0` short-circuit re-entry Step B did not run, so `skill_report` is empty there — do not guess. When `skill_report` is empty, omit its line (and its blank `>` line) from the message entirely, as with `scope_gate_note`. Write each line of `skill_report` as its own `> `-prefixed line inside the blockquote.
 
-**Planning mode (auto mode only).** Auto mode answers stage 3's planning-mode prompt itself, so ask for it here, where the inspector has just read the blueprint. If `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" is-on` succeeds, run:
+**Planning mode (auto mode only).** Express mode skips this paragraph: when `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`, leave `planning_note` empty and omit its line — express always implements in `direct` mode (`auto.sh planning-mode` prints `direct` for it), so there is nothing to choose. Auto mode answers stage 3's planning-mode prompt itself, so ask for it here, where the inspector has just read the blueprint. If `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" is-on` succeeds and the feature is not express, run:
 
 ```bash
 "$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" planning-mode
@@ -509,17 +509,31 @@ Tell the inspector (append `$effort_suggestion` only when non-empty):
 >
 > ${stop_summary}"
 
+**Express mode — approval is answered.** Check the mode the feature runs in:
+
+```bash
+"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode
+```
+
+When it prints `express`, do not stop here. Print the message above without its `/mi-continue` prompt line, its walkthrough offer and `$effort_suggestion` (no reply is waited for), then record the answer:
+
+```bash
+"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "blueprint approval" "/mi-continue" --cmd /mi-apply-impact
+```
+
+and invoke `/mi-continue` yourself. It routes to the Approve Handler of `commands/mi-continue.md` (current-stage = 2) exactly as if the inspector had typed it. The `/mi-blueprint-review` Phase E scope-expansion gate earlier in this command still stops in express: it is one of express mode's pause points. Check `feature-mode`, never `auto.sh is-on` — auto mode keeps this stop. For any other value, continue below unchanged.
+
 Then stop and wait. Two accepted signals, plus a third in auto mode:
 
 - **`walkthrough`** (or a natural-language equivalent — "yes, walk me through it", "explain the requirements one by one") → run Step 3.3, then return to waiting for `/mi-continue`.
 - **`/mi-continue`** → the Approve Handler in `commands/mi-continue.md` (current-stage = 2) takes over: blueprint sanity check, clear-point gate, then auto-fire of `/mi-plan-implementation`.
-- **`brainstorming`** or **`direct`** (auto mode only) → save it for this feature, reply `Planning mode for <feature>: <mode>. Type /mi-continue when ready.`, and return to waiting. It is accepted at any point while this gate waits, during or after a walkthrough too. It is not approval — `/mi-continue` still is:
+- **`brainstorming`** or **`direct`** (auto mode only; never offered in express) → save it for this feature, reply `Planning mode for <feature>: <mode>. Type /mi-continue when ready.`, and return to waiting. It is accepted at any point while this gate waits, during or after a walkthrough too. It is not approval — `/mi-continue` still is:
 
   ```bash
   "$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" set "planning-mode=<mode>"
   ```
 
-Do NOT auto-advance to stage 3 without `/mi-continue` — this is the mandatory review gate, and the walkthrough does not substitute for it (the inspector still approves explicitly).
+Outside express mode, do NOT auto-advance to stage 3 without `/mi-continue` — in default and auto mode this is the mandatory review gate, and the walkthrough does not substitute for it (the inspector still approves explicitly).
 
 #### Step 3.3 — Optional requirements walkthrough (on `walkthrough`)
 

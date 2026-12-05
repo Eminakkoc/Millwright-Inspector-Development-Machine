@@ -102,7 +102,7 @@ data_root="$("$CLAUDE_PLUGIN_ROOT/scripts/data-root.sh")"
 
 - **Zero candidates** — the section is empty. Prompt the inspector in chat with both paths:
 
-  **Auto mode.** If `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" is-on` succeeds, do not show the prompt below. Instead run `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" create-branch "$active_feature" "$config_file"` and relay its output line. On exit 3 (uncommitted changes) relay the line and stop — the inspector commits or stashes, then types `/mi-continue`. On any other non-zero exit, relay the error and stop. On exit 0 the new branch is checked out and written to `config.md`; continue to validation below. Otherwise show the prompt below unchanged.
+  **Auto mode.** If `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" is-on` succeeds, do not show the prompt below. Instead run `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" create-branch "$active_feature" "$config_file"` and relay its output line. On exit 3 (uncommitted changes) relay the line and stop — the inspector commits or stashes, then types `/mi-continue`. Express mode halts here the same way: this is a failed precondition, not one of express mode's pause points, and no express answer covers it. On any other non-zero exit, relay the error and stop. On exit 0 the new branch is checked out and written to `config.md`; continue to validation below. Otherwise show the prompt below unchanged.
 
   > "`config.md`'s `## GIT BRANCH` section is empty. I can't advance to brainstorming without the feature branch. Two options:
   >
@@ -115,7 +115,15 @@ data_root="$("$CLAUDE_PLUGIN_ROOT/scripts/data-root.sh")"
 
 - **Exactly one candidate** — proceed to validation.
 
-- **Two or more candidates** — warn and stop until the inspector narrows to one:
+- **Two or more candidates** — in express mode, take the first; otherwise warn and stop.
+
+  **Express mode.** When `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`, do not show the prompt below. The first candidate is the first line left after the filtering above. Rewrite the section to that single line with `Edit`, exactly as for an inspector reply naming one branch. Only once that `Edit` has succeeded — in a later step, never in the same batch of tool calls — record the answer, with the literal branch in place:
+
+  ```bash
+  "$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "git branch" "<branch>" --cmd /mi-plan-implementation
+  ```
+
+  Then continue to validation below (the main/master refusal included). Check `feature-mode`, never `auto.sh is-on` — auto mode keeps the stop below. For any other value, warn and stop until the inspector narrows to one:
 
   > "`config.md`'s `## GIT BRANCH` section lists **N** branches:
   >
@@ -292,7 +300,7 @@ Otherwise pick `direct`. When unsure, pick `brainstorming`. Keep the reason to o
 
 Prompt the inspector:
 
-**Auto mode.** If `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" is-on` succeeds, run `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" planning-mode` — it prints `brainstorming`, `direct` or `auto`: the mode the inspector picked for this feature at the stage-2 blueprint stop, or else the one they chose when turning auto mode on. On `auto` (no pick was made at the stop either), apply **Suggest a mode first** above, save the result with `progress.sh" set "planning-mode=<suggested>"`, and use it as the mode. Then run `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "planning mode" "<mode>" --cmd /mi-plan-implementation` with that value (after an `auto` judgement, pass `"<mode> (<reason>)"` as the answer) and continue as if the inspector had replied it — do not show the prompt below. Otherwise show the prompt below unchanged.
+**Auto mode.** If `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" is-on` succeeds, run `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" planning-mode` — it prints `brainstorming`, `direct` or `auto`: the mode the inspector picked for this feature at the stage-2 blueprint stop, or else the one they chose when turning auto mode on. In express mode it always prints `direct`, so express never runs brainstorming or the size suggestion. On `auto` (no pick was made at the stop either), apply **Suggest a mode first** above, save the result with `progress.sh" set "planning-mode=<suggested>"`, and use it as the mode. Then run `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "planning mode" "<mode>" --cmd /mi-plan-implementation` with that value (after an `auto` judgement, pass `"<mode> (<reason>)"` as the answer) and continue as if the inspector had replied it — do not show the prompt below. Otherwise show the prompt below unchanged.
 
 > "Stage 3 — planning mode for `$active_feature`: I suggest **`<suggested>`** (<reason>).
 >

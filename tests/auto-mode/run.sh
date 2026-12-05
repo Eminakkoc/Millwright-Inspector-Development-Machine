@@ -1528,6 +1528,60 @@ assert_contains "mi-run quotes the express-switch on output with the note" comma
 assert_contains "/mi-express relays the note" commands/mi-express.md "$XNOTE"
 assert_contains "project doc quotes the note" docs/millwright-inspector-project.md "$XNOTE"
 
+# ANS-001/002/003/006 prose: express-only answers key on feature-mode, never on is-on.
+# express_block <file> <needle>: exit 0 when the **Express mode** paragraph holding
+# <needle> checks `progress.sh" get feature-mode`, calls no is-on, and says auto mode
+# keeps its stop ("never `auto.sh is-on`").
+express_block() {
+  python3 - "$REPO_ROOT/$1" "$2" <<'PYEOF2'
+import sys
+s = open(sys.argv[1]).read()
+i = s.find(sys.argv[2])
+start = s.rfind('**Express mode', 0, i)
+end = s.find('never `auto.sh is-on`', i)
+if i < 0 or start < 0 or end < 0:
+    sys.exit(1)
+chunk = s[start:end]
+sys.exit(0 if 'progress.sh" get feature-mode' in chunk and 'auto.sh" is-on' not in chunk else 1)
+PYEOF2
+}
+for spec in "commands/mi-apply-impact.md|\"blueprint approval\" \"/mi-continue\" --cmd /mi-apply-impact" \
+            "commands/mi-plan-implementation.md|\"git branch\" \"<branch>\" --cmd /mi-plan-implementation" \
+            "commands/mi-continue.md|\"catalog suggestions\" \"none\" --cmd /mi-continue" \
+            "commands/mi-continue.md|\"catalog install failed\" \"continue\" --cmd /mi-continue"; do
+  f="${spec%%|*}"; n="${spec#*|}"
+  t="express answer in $f checks feature-mode, not is-on: $n"
+  if express_block "$f" "$n"; then ok "$t"; else ng "$t" "no express block with feature-mode check"; fi
+done
+
+t="mi-plan-implementation: the git-branch answer is recorded only after the Edit, in a later step"
+if in_order commands/mi-plan-implementation.md 'The first candidate is the first line left after the filtering above.' \
+     'with `Edit`' 'Only once that `Edit` has succeeded — in a later step, never in the same batch of tool calls' \
+     '"git branch" "<branch>"' 'Then continue to validation below (the main/master refusal included).'; then ok "$t"
+else ng "$t" "order wrong"; fi
+
+t="mi-plan-implementation: the multi-branch prompt is unchanged for default and auto mode"
+if in_order commands/mi-plan-implementation.md 'For any other value, warn and stop until the inspector narrows to one:' \
+     '**One branch per feature.**' "Wait for the inspector's reply. If they name one branch, use \`Edit\` to rewrite the section"; then ok "$t"
+else ng "$t" "prompt moved or changed"; fi
+
+assert_contains "mi-apply-impact: express hides the planning note" commands/mi-apply-impact.md \
+  'leave `planning_note` empty and omit its line — express always implements in `direct` mode'
+assert_contains "mi-apply-impact: Phase E still stops in express" commands/mi-apply-impact.md \
+  'The `/mi-blueprint-review` Phase E scope-expansion gate earlier in this command still stops in express'
+assert_contains "mi-apply-impact: default and auto mode keep the approval stop" commands/mi-apply-impact.md \
+  'Outside express mode, do NOT auto-advance to stage 3 without `/mi-continue` — in default and auto mode this is the mandatory review gate'
+t="mi-apply-impact: the express approval comes after the hand-off message and before the stop"
+if in_order commands/mi-apply-impact.md '> ${stop_summary}"' '**Express mode — approval is answered.**' \
+     'invoke `/mi-continue` yourself' 'Then stop and wait.'; then ok "$t"
+else ng "$t" "express approval is not between the message and the stop"; fi
+assert_contains "mi-plan-implementation: the dirty-tree halt is not an express pause point" commands/mi-plan-implementation.md \
+  'Express mode halts here the same way: this is a failed precondition, not one of express mode'"'"'s pause points, and no express answer covers it.'
+assert_contains "mi-plan-implementation: express always plans direct" commands/mi-plan-implementation.md \
+  'In express mode it always prints `direct`, so express never runs brainstorming or the size suggestion.'
+assert_contains "mi-continue: the failed install answer is recorded only after the failure" commands/mi-continue.md \
+  'Only after the install has actually failed, record it:'
+
 # ---- end of tests --------------------------------------------------------------
 echo
 echo "auto-mode: $pass passed, $fail failed"

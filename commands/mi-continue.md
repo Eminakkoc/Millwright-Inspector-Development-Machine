@@ -797,7 +797,7 @@ The default mode is correct here: `primer.md` is written at stage 3 by `/mi-plan
 
 Runs on every entry to the Approve Handler, before the clear-point gate. Re-running it is a no-op once the branch is current and nothing is left to install or commit.
 
-**Step 0 — Resolve the branch.** Run `/mi-plan-implementation`'s **Step 2 — Resolve and validate the primary branch from `config.md`** here, exactly as written there (in auto mode that is `auto.sh create-branch`). It runs even when there is nothing to install, and before any install so `create-branch`'s clean-tree check sees only your own changes. If it stops (prompt, refusal, non-zero exit), this handler stops with it; the next `/mi-continue` re-enters here. Where Step 2's wording tells the inspector to re-run `/mi-plan-implementation`, tell them to type `/mi-continue` instead, so the gate's own checks still run.
+**Step 0 — Resolve the branch.** Run `/mi-plan-implementation`'s **Step 2 — Resolve and validate the primary branch from `config.md`** here, exactly as written there (in auto and express mode an empty section is `auto.sh create-branch`; in express mode a section with several candidates keeps its first). It runs even when there is nothing to install, and before any install so `create-branch`'s clean-tree check sees only your own changes. If it stops (prompt, refusal, non-zero exit), this handler stops with it; the next `/mi-continue` re-enters here. Where Step 2's wording tells the inspector to re-run `/mi-plan-implementation`, tell them to type `/mi-continue` instead, so the gate's own checks still run.
 
 **Step 1 — Read the suggestions.**
 
@@ -809,6 +809,14 @@ active_feature="$("$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get-active)"
 Each row is `name<TAB>requested<TAB>stages<TAB>install<TAB>reason`. No rows (including a pre-1.11.0 `config.md`) → skip to Step 5.
 
 **Step 2 — Confirm the millwright's own suggestions.** If any row has `requested=no`, ask once, in one sentence, with auto mode on or off:
+
+**Express mode.** When `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`, do not ask: the answer is `none`, so every `requested=no` row goes to the declined list Step 4 passes as `--declined`. Record it here, where the question would have been asked:
+
+```bash
+"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "catalog suggestions" "none" --cmd /mi-continue
+```
+
+The answer changes no file by itself. Check `feature-mode`, never `auto.sh is-on` — auto mode still asks. For any other value, ask:
 
 > "Not in your journal but looks useful: <name> (<reason>), … — install all, none, or name the ones you want?"
 
@@ -823,6 +831,14 @@ The confirmed names join the install list; the rest are declined. Rows with `req
 **Step 3 — Install.** For each name in the install list, run its `install` column plus `--yes` (e.g. `catalog add web-images --yes`), one at a time, recording installed and failed names. When a `requested=journal` install fails, ask:
 
 > "<name> (requested in your journal) failed to install: <error>. Retry, continue without it, or stop?"
+
+**Express mode.** When `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`, do not ask: the answer is `continue`. Only after the install has actually failed, record it:
+
+```bash
+"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "catalog install failed" "continue" --cmd /mi-continue
+```
+
+The skill counts as failed (it stays in `config.md` for the next `/mi-continue`), and this step's summary names it: `<name> (requested in your journal) failed to install: <error>`. Check `feature-mode`, never `auto.sh is-on` — auto mode still asks.
 
 `retry` → run it again. `continue` → it counts as failed. `stop` → it counts as failed, the names not yet attempted are left alone, and Step 4 gets `--stop`. A failed `requested=no` install is reported by name and counts as failed. If `catalog` is not on PATH, every install fails with that message.
 

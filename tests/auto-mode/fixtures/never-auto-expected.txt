@@ -1,5 +1,5 @@
 commands/mi-apply-impact.md:**Then wait for the inspector before advancing.** Accepted replies:
-commands/mi-apply-impact.md:Do NOT auto-advance to stage 3 without `/mi-continue` — this is the mandatory review gate, and the walkthrough does not substitute for it (the inspector still approves explicitly).
+commands/mi-apply-impact.md:Outside express mode, do NOT auto-advance to stage 3 without `/mi-continue` — in default and auto mode this is the mandatory review gate, and the walkthrough does not substitute for it (the inspector still approves explicitly).
 commands/mi-complete-workflow.md:Then print the recommendation block to the inspector and **halt** — do NOT auto-fire `/mi-apply-impact`:
 commands/mi-continue.md:   The planning-mode question is `/mi-auto on`'s, asked in one line in chat; wait for the reply: "Which planning mode should auto mode use — `brainstorming` (design questions first, then spec → plan → sub-agents), `direct` (I implement straight from the blueprint), or `auto` (I judge each feature's size and pick)? You can still change it per feature at each blueprint stop." Accept only those three words. It is the one extra stop before the first feature.
 commands/mi-continue.md:  # Wait for the inspector's reply, captured into $drift_reply by the LLM.
