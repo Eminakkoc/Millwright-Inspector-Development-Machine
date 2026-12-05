@@ -597,10 +597,18 @@ PYEOF
 
    Show it in the numbered list with a one-line note that it is pinned and cannot be moved — only when `ft_queued=1`. When it's `0` (still `blocked`), the entry isn't part of this proposal at all; say nothing about it here, same as item 1.5's `blocked` branch.
 
-6. **Mid-cycle re-entry only — append a draft batch to `queue-rationale.md` (Item 7 of the v11 plan).** When this Step 2A run is the mid-cycle re-entry path (queue was empty + we just re-populated via `enqueue`), `queue-rationale.md` already exists from the prior cycle's batches and its top-level `status` is `confirmed`. Append a new `## Batch <N+1> — <today>` body with the proposed order in `### Order` (and `### Dependencies`/`### Notes` if applicable). Refresh top-level frontmatter atomically with the body write: `batch: N+1`, `status: draft`, `features: <previous confirmed cumulative + proposed order for new batch>`. This makes the next `/mi-continue` route to the draft-confirmation row in the dispatcher (Item 5) → Step 2B (extended) for confirmation.
+6. **Mid-cycle re-entry only — append a draft batch to `queue-rationale.md` (Item 7 of the v11 plan).** When this Step 2A run is the mid-cycle re-entry path (queue was empty + we just re-populated via `enqueue`), `queue-rationale.md` already exists from the prior cycle's batches and its top-level `status` is not `draft`: either `confirmed`, or no `status:` line at all, which is how Step 2B case (a) writes the file (schema default `confirmed`). Append a new `## Batch <N+1> — <today>` body with the proposed order in `### Order` (and `### Dependencies`/`### Notes` if applicable). Refresh top-level frontmatter atomically with the body write: `batch: N+1`, `status: draft`, `features: <previous confirmed cumulative + proposed order for new batch>`. This makes the next `/mi-continue` route to the draft-confirmation row in the dispatcher (Item 5) → Step 2B (extended) for confirmation.
 
    ```bash
-   if [[ -f "$qr_file" && "$(frontmatter.sh get "$qr_file" status 2>/dev/null || echo confirmed)" == "confirmed" ]]; then
+   # Self-derive: qr_file is otherwise set only in Step 4c's fence, which runs
+   # only when the heuristic flags ambiguity — so in the common case this fence
+   # would test `-f ""`, find it false, and silently skip the append.
+   quest_dir="$("$CLAUDE_PLUGIN_ROOT/scripts/quest.sh" dir)"
+   qr_file="$quest_dir/queue-rationale.md"
+   # Test for draft, not for confirmed: an absent status: line reads as the
+   # literal `null` with exit 0, so a fallback after `||` never fires.
+   if [[ -f "$qr_file" && "$("$CLAUDE_PLUGIN_ROOT/scripts/frontmatter.sh" get "$qr_file" status 2>/dev/null)" != "draft" ]]; then
+     printf 'append-draft-batch: yes qr_file=%s\n' "$qr_file"   # the rest is Edit-driven
      # Determine N from the highest matched ## Batch <N> heading via the pinned regex
      # ^## Batch (\d+)\b. Files without batch headers are treated as implicit Batch 1.
      # Append ## Batch <N+1> — <today> + ### Order/Dependencies/Notes via Edit.
@@ -630,12 +638,18 @@ Reached when `[x] TODO` lines have been promoted (none remain) AND either (a) `q
 quest_dir="$("$CLAUDE_PLUGIN_ROOT/scripts/quest.sh" dir)"
 qr_file="$quest_dir/queue-rationale.md"
 if [[ -f "$qr_file" ]]; then
-  qr_status="$("$CLAUDE_PLUGIN_ROOT/scripts/frontmatter.sh" get "$qr_file" status 2>/dev/null || echo 'confirmed')"
-  qr_batch="$("$CLAUDE_PLUGIN_ROOT/scripts/frontmatter.sh" get "$qr_file" batch 2>/dev/null || echo '1')"
+  # An absent field reads as the literal `null` with exit 0, so check the
+  # value itself: no status: line means confirmed, no batch: line means 1
+  # (the schema defaults a first batch relies on).
+  qr_status="$("$CLAUDE_PLUGIN_ROOT/scripts/frontmatter.sh" get "$qr_file" status 2>/dev/null)"
+  [[ "$qr_status" == "draft" ]] || qr_status="confirmed"
+  qr_batch="$("$CLAUDE_PLUGIN_ROOT/scripts/frontmatter.sh" get "$qr_file" batch 2>/dev/null)"
+  [[ "$qr_batch" =~ ^[0-9]+$ ]] || qr_batch="1"
 else
   qr_status="missing"
   qr_batch="0"
 fi
+printf 'queue-rationale: status=%s batch=%s\n' "$qr_status" "$qr_batch"
 ```
 
 1. **Resolve the mode word, then the confirmed order.** The reply to Step 2A item 5's prompts can carry a mode word. Take it out first, before any order check:

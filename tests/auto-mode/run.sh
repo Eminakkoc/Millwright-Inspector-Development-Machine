@@ -1336,6 +1336,34 @@ sys.exit(0 if fences and not any(re.search(r'\$\{?[0-9]', f) for f in fences) el
 PYEOF
 assert_contains "project doc lists auto.sh mode" docs/millwright-inspector-project.md '`mode` (1.19.0'
 
+t="queue-rationale.md with no status:/batch: line reads as confirmed batch 1 (Step 2A item 6, Step 2B)"
+# Runs both fences as written, with quest.sh dir swapped for a temp folder.
+# A first-batch file (Step 2B case (a)) has neither line; frontmatter.sh get
+# prints `null` for them, which the old `|| echo confirmed` never caught.
+fences="$(python3 - "$REPO_ROOT/commands/mi-continue.md" <<'PYEOF2'
+import re, sys
+s = open(sys.argv[1]).read()
+fs = re.findall(r'```bash\n(.*?)```', s, re.S)
+item6 = next((f for f in fs if 'append-draft-batch' in f), '')
+step2b = next((f for f in fs if 'qr_status="missing"' in f), '')
+sub = lambda f: re.sub(r'^\s*quest_dir="\$\(.*quest\.sh"? dir\)"$', 'quest_dir="$QR_DIR"', f, flags=re.M)
+print(sub(item6) + '\n#----\n' + sub(step2b))
+PYEOF2
+)"
+item6="${fences%%#----*}"; step2b="${fences#*#----}"
+qr_dir="$(mktemp -d)"; SANDBOXES+=("$qr_dir")
+printf -- '---\nid: 11111111-1111-4111-8111-111111111111\nfeatures: [a, b]\n---\n\n## Batch 1 — 2026-12-05\n' \
+  > "$qr_dir/queue-rationale.md"
+r1="$(CLAUDE_PLUGIN_ROOT="$REPO_ROOT" QR_DIR="$qr_dir" bash -c "$item6" 2>&1 | cut -d' ' -f1-2)"
+r2="$(CLAUDE_PLUGIN_ROOT="$REPO_ROOT" QR_DIR="$qr_dir" bash -c "$step2b" 2>&1)"
+printf -- '---\nid: 11111111-1111-4111-8111-111111111111\nfeatures: [a, b, c]\nbatch: 2\nstatus: draft\n---\n' \
+  > "$qr_dir/queue-rationale.md"
+r3="$(CLAUDE_PLUGIN_ROOT="$REPO_ROOT" QR_DIR="$qr_dir" bash -c "$item6" 2>&1)"
+r4="$(CLAUDE_PLUGIN_ROOT="$REPO_ROOT" QR_DIR="$qr_dir" bash -c "$step2b" 2>&1)"
+got="$r1|$r2|$r3|$r4"
+want="append-draft-batch: yes|queue-rationale: status=confirmed batch=1||queue-rationale: status=draft batch=2"
+[[ "$got" == "$want" ]] && ok "$t" || ng "$t" "got [$got]"
+
 # ---- end of tests --------------------------------------------------------------
 echo
 echo "auto-mode: $pass passed, $fail failed"
