@@ -35,6 +35,11 @@
 #                                                 # A switch made while a feature is active
 #                                                 # (either command) writes only the cycle
 #                                                 # switches and prints the next-item line.
+#   auto.sh mode                                  # prints the mode in force: default, auto or
+#                                                 # express — the active feature's pinned mode
+#                                                 # while one is active (a pre-1.19.0 record:
+#                                                 # the live auto switch), else the cycle's
+#                                                 # mode; default when no cycle is active.
 #   auto.sh planning-mode                         # prints the stage-3 planning mode auto mode
 #                                                 # uses. Active feature: its own stage-2 pick,
 #                                                 # else feature-planning-mode, else
@@ -282,6 +287,10 @@ case "$cmd" in
     esac
     ;;
 
+  mode)
+    current_mode
+    ;;
+
   planning-mode)
     if has_active; then
       feature_planning_mode
@@ -374,7 +383,7 @@ PYEOF
     ;;
 
   *)
-    echo "usage: auto.sh {is-on|answer|switch|express-switch|planning-mode|create-branch|approve-guard} ..." >&2
+    echo "usage: auto.sh {is-on|answer|switch|express-switch|mode|planning-mode|create-branch|approve-guard} ..." >&2
     exit 2
     ;;
 esac

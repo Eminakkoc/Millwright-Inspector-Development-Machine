@@ -583,11 +583,11 @@ hist_case "mi-continue Resume Step 0 helpers: newest version, spec-update after 
 "CLAUDE_PLUGIN_ROOT='$REPO_ROOT'
 hist='$HIST'
 $helpers
-a=\"\$(spec_update_after 0)\"
-b=\"\$(spec_update_after 10)\"
+baseline_str=0; a=\"\$(spec_update_after)\"
+baseline_str=10; b=\"\$(spec_update_after)\"
 echo \"\$(latest_finalized_v)|\$a|\$b|\$(single_partial)\"
-hist='$NOHIST'
-echo \"\$(latest_finalized_v)|\$(spec_update_after 0)|\$(single_partial)|survived\"" \
+hist='$NOHIST'; baseline_str=0
+echo \"\$(latest_finalized_v)|\$(spec_update_after)|\$(single_partial)|survived\"" \
 "10|10||$HIST/v11.partial
 |||survived"
 

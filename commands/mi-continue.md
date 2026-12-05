@@ -13,7 +13,7 @@ description: Universal advancement signal for the mi-workflow. Dispatches to the
 The inspector types `/mi-continue` at every gate where they previously typed a free-form approval:
 
 1. **After marking PENDING items** in the active cycle's `todo-list.md` (stage 1.5; lives under `quest/<active-slug>/todo-list.md`). Runs the Pre-flight Handler — promotes the marked items, analyzes feature dependencies, and proposes a workflow order.
-2. **After accepting the proposed queue order** (stage 1.5, second invocation). Runs the Pre-flight Handler — writes the cycle's `queue-rationale.md`, reorders the queue, and auto-fires `/mi-apply-impact`.
+2. **After accepting the proposed queue order** (stage 1.5, second invocation) — and answering the mode prompt beside it: a plain `/mi-continue` keeps the mode, `/mi-continue default`, `/mi-continue auto [brainstorming|direct|auto]` or `/mi-continue express` switches it. Runs the Pre-flight Handler — applies the mode word, writes the cycle's `queue-rationale.md`, reorders the queue, and auto-fires `/mi-apply-impact`.
 3. **After reviewing the blueprint** (stage 2). Runs the Approve Handler — auto-fires `/mi-plan-implementation`.
 4. **After the brainstorming chain has fully exited and returned control** (stage 3 → 4; the chain produced commits in `base-commit..HEAD`). Runs the Resume Handler — generates implementation diagrams and hands off to inspector review. **Do not type `/mi-continue` while the chain is mid-prompt** (e.g., while `finishing-a-development-branch` is asking for approval); answer the chain first.
 5. **After writing findings into `inspector-review.md`** (stage 5; or leaving it empty to approve). Runs the Inspector Handler — auto-completes if there are no findings, or invokes `/mi-review` and returns control to the inspector.
@@ -499,7 +499,9 @@ PYEOF
    First check the cache. If a `queue-rationale.md` from a prior batch in this cycle exists with `scan-mode: code-aware` AND its cache key still matches, reuse the existing rationale instead of spawning a new sub-agent:
 
    ```bash
-   qr_file="$("$CLAUDE_PLUGIN_ROOT/scripts/quest.sh" dir)/queue-rationale.md"
+   quest_dir="$("$CLAUDE_PLUGIN_ROOT/scripts/quest.sh" dir)"
+   qr_file="$quest_dir/queue-rationale.md"
+   summary_file="$quest_dir/summary.md"
    if [[ -f "$qr_file" ]]; then
      cached_scan_mode="$("$CLAUDE_PLUGIN_ROOT/scripts/frontmatter.sh" get "$qr_file" scan-mode 2>/dev/null || echo 'journal-only')"
      cached_summary_hash="$("$CLAUDE_PLUGIN_ROOT/scripts/frontmatter.sh" get "$qr_file" summary-md-hash 2>/dev/null || echo '')"
@@ -557,11 +559,23 @@ PYEOF
    ```
 
    Receive the sub-agent return summary. Use the proposed order in step 5. The cache key fields (`scan-mode: code-aware`, `summary-md-hash`, `head-when-scanned`) will be written into `queue-rationale.md` by Step 2B when the inspector confirms the order — main is responsible for passing these to Step 2B's frontmatter init/update.
-5. **Propose the prioritized order.** Print the order as a numbered list and the dependency reasoning underneath. End the message with:
+5. **Propose the prioritized order.** Print the order as a numbered list and the dependency reasoning underneath. Then read the mode in force — this item and item 7 check it with `auto.sh mode`, not `auto.sh is-on`, so express counts like auto here:
 
-   **Auto mode.** If `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" is-on` succeeds, run `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "queue order" "accept" --cmd /mi-continue` and continue as if the inspector had replied `accept` — do not show the prompt below. Otherwise show the prompt below unchanged.
+   ```bash
+   "$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" mode
+   ```
+
+   It prints `default`, `auto` or `express`. End the message with the prompts below.
+
+   **Auto and express mode.** If it printed `auto` or `express`, run `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "queue order" "accept" --cmd /mi-continue` and continue as if the inspector had replied `accept` — do not show the order prompt below. Otherwise (`default`) show the order prompt below unchanged.
 
    > "Reply `/mi-continue` to accept this order, or paste a different order (one feature per line) and then `/mi-continue` to confirm."
+
+   **Mode prompt.** On a **first batch** (`queue-rationale.md` is absent — see item 7), show it in every mode: after the order prompt in default mode, on its own in auto and express mode. On a **later batch**, show it only beside an order prompt that is shown anyway, that is in default mode. `<mode>` is the word `auto.sh mode` printed:
+
+   > "Mode: **<mode>**. Reply `/mi-continue` to keep it, or add `default`, `auto [brainstorming|direct|auto]` or `express` to switch (e.g. `/mi-continue express`)."
+
+   Step 2B item 1 reads the reply.
 
    When the feature-test entry is **in the queue** — not merely present in frontmatter — append `$ft_name` **last** to the proposal, then assert the pin before printing. Gate on queue membership, not frontmatter presence: item 3.5 only enqueues on `ready`/`selected`, so on a `blocked` partial selection (a common case — the inspector marks some but not all items) `ft_name` is populated in frontmatter but absent from the queue. Appending it to the proposal anyway would poison it with a name `check-feature-test-pin` happily accepts (it IS last in the *proposed* list) but that `progress.sh reorder` later rejects as "not in existing queue" — *after* Step 2B has already written `queue-rationale.md` with it in `features:`, breaking the Row A invariant (`queue-rationale.features − completed == queue`). This fence re-derives `ft_name` itself rather than trusting item 1.5's or item 3.5's export (fresh subshell — see Step 1a):
 
@@ -602,9 +616,9 @@ PYEOF
 
    > `<ft_name>` is pinned last — it exercises the assembled result of every ordinary feature in this cycle, so it cannot run before them. This is a structural constraint, not a priority judgement; an order placing it earlier is refused at stage 1.5.
 
-7. **Stop.** Do NOT auto-fire Step 2B from here — unless auto mode is on (`auto.sh is-on`), in which case continue straight into Step 2B without re-prompting (item 5 above already recorded `auto.sh answer "queue order" "accept"`). Otherwise the draft batch needs the inspector's explicit confirmation. The dispatcher routes the next `/mi-continue` to Step 2B (extended) automatically because top-level `status` is now `draft`.
+7. **Stop.** Do NOT auto-fire Step 2B from here — except on a later batch in auto or express mode (`auto.sh mode` printed `auto` or `express` at item 5): there, continue straight into Step 2B without re-prompting (item 5 above already recorded `auto.sh answer "queue order" "accept"`), and the next feature starts with no stop. Everywhere else the turn stops: a first batch waits for the reply to the mode prompt in every mode, and a later batch in default mode waits for the inspector to confirm the draft batch. The dispatcher routes the next `/mi-continue` to Step 2B automatically — case (a) for a first batch, because `queue-rationale.md` is still missing; case (b) for a later batch, because top-level `status` is now `draft`.
 
-   For the **initial cycle** (queue was already seeded by `/mi-run`, no prior batches exist): skip the file write here and let Step 2B's case (a) write the file from scratch when the inspector confirms. (This preserves the current behavior for fresh cycles.)
+   For the **initial cycle** — a **first batch** (queue was already seeded by `/mi-run`, no prior batches exist, `queue-rationale.md` is absent): skip the file write here and let Step 2B's case (a) write the file from scratch when the inspector replies. (This preserves the current behavior for fresh cycles.)
 
 ### Pre-flight Step 2B — Confirm order + auto-fire `/mi-apply-impact`
 
@@ -624,7 +638,13 @@ else
 fi
 ```
 
-1. **Resolve the confirmed order.** If the inspector typed a custom order in the previous turn, parse it. Otherwise, use the proposal from Step 2A (which the millwright still has in conversation context — if the session was compacted, re-derive it by re-grouping PENDING items + re-running dependency analysis). For the draft case (b), the proposal lives in the latest batch's `### Order` body and in top-level `features:` (the suffix corresponding to the draft batch).
+1. **Resolve the mode word, then the confirmed order.** The reply to Step 2A item 5's prompts can carry a mode word. Take it out first, before any order check:
+
+   - **Where it can be:** the `/mi-continue` argument (`$ARGUMENTS`), or the last line of a pasted order. Trim the spaces around it; words inside it are separated by spaces.
+   - **What counts:** exactly `default`, `express`, `auto`, or `auto` followed by `brainstorming`, `direct` or `auto` — lowercase, with nothing else on that argument or line. Anything else is not a mode word and stays part of the order, handled as today. A mode word is never read as a feature name.
+   - Hold it as `mode_word` for item 2.5; it is empty when the reply names none (a plain `/mi-continue`).
+
+   Then resolve the order from the rest of the reply. If the inspector typed a custom order in the previous turn, parse it. Otherwise, use the proposal from Step 2A (which the millwright still has in conversation context — if the session was compacted, re-derive it by re-grouping PENDING items + re-running dependency analysis). For the draft case (b), the proposal lives in the latest batch's `### Order` body and in top-level `features:` (the suffix corresponding to the draft batch).
 2. **Validate the order.** It must be a permutation of the current `progress.md` queue. If the inspector's custom order is malformed (extras, missing entries, duplicates), surface the error and ask them to retype.
 
    **Pin validation.** When the feature-test entry is **in the queue** — not merely present in frontmatter — the confirmed order must keep it last. Gate on queue membership, not frontmatter presence: the same partial-selection gap as item 5 above applies here — `ft_name` can be populated in frontmatter while the entry is still `blocked` and was never enqueued:
@@ -642,6 +662,39 @@ fi
    On exit 3, relay the message and ask the inspector to retype the order — the same shape as the malformed-order path above. The check reads no files, so it is equally valid against a proposed order and a persisted one.
 
    Read `ft_name` from frontmatter as shown — **never re-derive it here.** The name was frozen at stage 1 from the stage-1 feature order; a confirmed order that puts a different feature first does not change it, and re-deriving would rename a feature folder mid-cycle and strand its artifacts.
+
+2.5. **Apply the mode word.** Runs only once item 2 has accepted the order — a refused reply switches nothing. Skip this item when `mode_word` is empty. Otherwise read the mode in force and auto mode's planning mode:
+
+   ```bash
+   "$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" mode
+   "$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" planning-mode
+   ```
+
+   Then switch through the shipped backends, which keep at most one mode on:
+
+   | `mode_word` | Mode in force | Run |
+   | --- | --- | --- |
+   | `express` | `express` | nothing |
+   | `express` | `default` or `auto` | `auto.sh express-switch on` |
+   | `default` | `default` | nothing |
+   | `default` | `auto` | `auto.sh switch off` |
+   | `default` | `express` | `auto.sh express-switch off` |
+   | `auto` | `auto` | nothing — the planning mode stays |
+   | `auto` | `default` or `express` | ask the planning-mode question below, then `auto.sh switch on <reply>` |
+   | `auto <planning-mode>` | `auto`, and `planning-mode` printed that planning mode | nothing |
+   | `auto <planning-mode>` | anything else | `auto.sh switch on <planning-mode>` — in auto mode this changes only the planning mode |
+
+   The planning-mode question is `/mi-auto on`'s, asked in one line in chat; wait for the reply: "Which planning mode should auto mode use — `brainstorming` (design questions first, then spec → plan → sub-agents), `direct` (I implement straight from the blueprint), or `auto` (I judge each feature's size and pick)? You can still change it per feature at each blueprint stop." Accept only those three words. It is the one extra stop before the first feature.
+
+   Run the switch with the literal words in place, for example:
+
+   ```bash
+   "$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" switch on <planning-mode>
+   ```
+
+   Relay its output. On a non-zero exit, relay the error and stop; nothing after this item has run.
+
+   This item runs before item 3 on purpose: the `/mi-apply-impact` auto-fire reaches `progress.sh activate`, which pins the replied mode on the first feature. No marker records that the mode prompt was answered.
 
 3. **Write the cycle's `queue-rationale.md`.** Two sub-paths:
 
@@ -662,6 +715,9 @@ fi
 
    ```bash
    if [[ "$step_2a_scan_mode" == "code-aware" ]]; then
+     quest_dir="$("$CLAUDE_PLUGIN_ROOT/scripts/quest.sh" dir)"
+     qr_file="$quest_dir/queue-rationale.md"
+     summary_file="$quest_dir/summary.md"
      summary_md_hash="$(git hash-object "$summary_file" | cut -c1-16)"
      head_when_scanned="$(git rev-parse HEAD 2>/dev/null || echo '')"
      "$CLAUDE_PLUGIN_ROOT/scripts/frontmatter.sh" set "$qr_file" scan-mode code-aware
@@ -902,8 +958,11 @@ latest_finalized_v() {
 }
 
 # Helper: highest finalized v[K]>baseline whose reason.kind == "spec-update". Empty if none.
+# Reads $baseline_str rather than a positional parameter: /mi-continue can take
+# an argument (the mode word), and the skill loader replaces dollar-digit
+# references with it.
 spec_update_after() {
-  local baseline="${1}"
+  local baseline="$baseline_str"
   # Declared once, outside the loop: zsh prints a local that is declared again
   # without a value, which would land in this function's captured output.
   local v kind
@@ -997,7 +1056,7 @@ if [[ "$drift_marker" != "true" ]]; then
     fi
   else
     # Known baseline — walk K > baseline for kind=spec-update.
-    drift_done_v="$(spec_update_after "$baseline_str")"
+    drift_done_v="$(spec_update_after)"
     if [[ -n "$drift_done_v" ]]; then
       if "$CLAUDE_PLUGIN_ROOT/scripts/blueprints.sh" check-current --require-primer "$active_feature"; then
         cc_status=0
@@ -1504,9 +1563,8 @@ if [[ -f "$results_path" ]]; then
   policy="$("$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get manual-test-failure-policy)"
   # seeded_failed = count of failed verdict blocks whose `Seeded:` field is `true`.
   # Computed from the verdict blocks; do NOT infer from manual-test-failure-policy.
-  # The value is field 3, read as $f: the skill loader replaces dollar-digit
-  # references in this file with the command's arguments, should /mi-continue
-  # ever be given one.
+  # The value is field 3, read as $f: /mi-continue can take an argument (the
+  # mode word), and the skill loader replaces dollar-digit references with it.
   # A scenario heading first counts the block it closes; END counts the last.
   seeded_failed="$(awk -v f=3 '
     /^### / && /— /              { if (in_block && verdict=="fail" && seeded=="true") c++; in_block=1; verdict=""; seeded=""; next }

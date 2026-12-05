@@ -1,6 +1,6 @@
 ---
 description: Generate three quest cycle files (todo-list.md, summary.md, progress.md) inside a fresh per-cycle subfolder under quest/, from a selected list of journal folders. Stage 1 of the mi-workflow. The fourth cycle file, queue-rationale.md, is written later by /mi-continue at stage 1.5.
-argument-hint: "<journal-folder> [<journal-folder>...] [--archive-active] [--auto[=brainstorming|direct|auto]]"
+argument-hint: "<journal-folder> [<journal-folder>...] [--archive-active] [--auto[=brainstorming|direct|auto]] [--express]"
 ---
 
 # mi-run
@@ -34,6 +34,7 @@ Example invocations:
 /mi-run pricing-requirements-meeting
 /mi-run pricing-requirements-meeting auth-slack-conversation
 /mi-run pricing-requirements-meeting --archive-active     # archive previous cycle, start fresh
+/mi-run pricing-requirements-meeting --express            # start the cycle in express mode
 ```
 
 ## Execution
@@ -71,14 +72,23 @@ On exit `0`, continue to Step 1. On any other exit, ask the inspector in one lin
 
 ### Step 1 — Parse arguments
 
-Tokenize `$ARGUMENTS`. Pull `--archive-active` out as a flag if present; every other token is a journal folder name. Error out if zero folder names were provided:
+Tokenize `$ARGUMENTS`. Pull `--archive-active` out as a flag if present, and the mode flags below wherever they sit — before, between or after the folder names; every other token is a journal folder name. Error out if zero folder names were provided:
 
 ```
 error: no journal folders specified. Usage:
-  /mi-run <folder1> [<folder2> ...] [--archive-active] [--auto[=brainstorming|direct|auto]]
+  /mi-run <folder1> [<folder2> ...] [--archive-active] [--auto[=brainstorming|direct|auto]] [--express]
 ```
 
 `--auto` — create the cycle with auto mode on. A bare `auto` token is also read as the flag, **only** when `journal/auto/` does not exist; if it exists, `auto` stays a journal folder name. Neither form counts as a journal folder.
+
+`--express` — create the cycle with express mode on. Only the exact token `--express` is the flag: a bare `express` or `--express=<anything>` is a journal folder name, handled like any other word. No planning-mode question is asked.
+
+**One mode at a time.** When `--express` comes together with any form of auto — `--auto`, `--auto=<mode>`, or a bare `auto` read as the flag — print this and stop, before the planning-mode question below and before anything is created:
+
+```
+error: --express and --auto cannot be combined — a cycle runs in one mode. Usage:
+  /mi-run <folder1> [<folder2> ...] [--archive-active] [--auto[=brainstorming|direct|auto]] [--express]
+```
 
 Auto mode always starts with a planning mode — the one it picks at stage 3 for each feature. `--auto=brainstorming`, `--auto=direct` or `--auto=auto` names it. When the flag (or the bare `auto` token) came without one, ask now, in one line, before any journal work: "Which planning mode should auto mode use — `brainstorming` (design questions first, then spec → plan → sub-agents), `direct` (I implement straight from the blueprint), or `auto` (I judge each feature's size and pick)? You can still change it per feature at each blueprint stop." Accept only those three words. Step 5 saves the answer.
 
@@ -530,6 +540,14 @@ When the `--auto` flag (or bare `auto` token) was given in Step 1, turn auto mod
 
 It prints `auto mode ON (planning mode: <planning-mode>) — remaining questions this cycle will be answered automatically`.
 
+When `--express` was given in Step 1, turn express mode on at the same point instead:
+
+```bash
+"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" express-switch on
+```
+
+It prints `express mode ON`.
+
 When the inspector chose Claude at Step 0.5, save it right after `init`:
 
 ```bash
@@ -544,7 +562,7 @@ Pass **only the ordinary features** here. The feature-test name is deliberately 
 
 Tell the inspector (substitute `$quest_dir` and `$slug` literals into the message):
 
-> "Quest scaffolded at `$quest_dir/` (`todo-list.md`, `summary.md`, and `progress.md` with the feature queue; slug=`$slug`; journal folders=<comma-separated list>). The top-level `quest/active.md` now points at this subfolder. Please open `$quest_dir/todo-list.md` and mark the items you want this cycle to cover by putting an `x` in their checkbox AND adding your name in parentheses between the checkbox and the state word, e.g. `- [x] (emin) TODO — PAY-001: ...`. Leave items you don't want as `[ ] TODO`. Items you want to pre-assign but not start this cycle can be `[ ] (emin) TODO`. When you're done marking, type **`/mi-continue`** — I'll promote your selections to PENDING, analyze cross-feature dependencies, and propose a workflow order. Reply `/mi-continue` again to accept the order, or paste a different one first and then `/mi-continue`. (Branch selection is deferred to per-feature config — you'll declare it in `blueprints/current/config.md`'s `## GIT BRANCH` section at stage 2.)"
+> "Quest scaffolded at `$quest_dir/` (`todo-list.md`, `summary.md`, and `progress.md` with the feature queue; slug=`$slug`; journal folders=<comma-separated list>). The top-level `quest/active.md` now points at this subfolder. Please open `$quest_dir/todo-list.md` and mark the items you want this cycle to cover by putting an `x` in their checkbox AND adding your name in parentheses between the checkbox and the state word, e.g. `- [x] (emin) TODO — PAY-001: ...`. Leave items you don't want as `[ ] TODO`. Items you want to pre-assign but not start this cycle can be `[ ] (emin) TODO`. When you're done marking, type **`/mi-continue`** — I'll promote your selections to PENDING, analyze cross-feature dependencies, propose a workflow order, and name the mode the cycle runs in. Reply `/mi-continue` again to accept, or paste a different order first and then `/mi-continue`; add `default`, `auto` or `express` to switch modes (e.g. `/mi-continue express`). (Branch selection is deferred to per-feature config — you'll declare it in `blueprints/current/config.md`'s `## GIT BRANCH` section at stage 2.)"
 
 When the Step-3 uniqueness gate renamed any feature, append one line per rename to the hand-off message:
 
@@ -561,7 +579,7 @@ When `derive-feature-test-name` printed a rename note, append one more line in t
 Then **stop and wait** for the inspector to type `/mi-continue`. The Pre-flight Handler in `commands/mi-continue.md` carries out the rest of stage 1.5:
 
 - **First `/mi-continue`** (Pre-flight Step 2A): runs `todo.sh pend-selected` — which **rejects** any `[x] TODO` line missing an `(assignee)` tag and prints the offending item ids on stderr; the millwright relays the list and asks the inspector to fix names before re-trying. Once promotion succeeds, the handler groups PENDING items by feature, analyzes cross-feature dependencies (codebase scan for ≥ 2 features), and proposes a priority order in chat.
-- **Second `/mi-continue`** (Pre-flight Step 2B): writes the cycle's `queue-rationale.md` (inside `$quest_dir/`), runs `progress.sh reorder`, and auto-fires `/mi-apply-impact`. If the inspector pasted a custom order between the two `/mi-continue`s, the handler validates it as a permutation of the existing queue.
+- **Second `/mi-continue`** (Pre-flight Step 2B): applies the mode word, if the reply carries one (the mode prompt Step 2A shows next to the order), then writes the cycle's `queue-rationale.md` (inside `$quest_dir/`), runs `progress.sh reorder`, and auto-fires `/mi-apply-impact`. If the inspector pasted a custom order between the two `/mi-continue`s, the handler validates it as a permutation of the existing queue.
 
 The handler's two-step flow uses the existence of `queue-rationale.md` and the count of `[x] TODO` lines to disambiguate which sub-state we're in — `mi-run` does NOT need to track this state. Just leave the queue scaffolded and let `/mi-continue` drive the rest.
 

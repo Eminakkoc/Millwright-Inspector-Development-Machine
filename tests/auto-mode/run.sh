@@ -71,20 +71,26 @@ PYEOF
   fi
 }
 
-# assert_auto_before <site> <file> <needle>...: the 1500 chars before the fixture
-# block contain '**Auto mode.**', 'auto.sh" is-on' (the quoted call) and every needle.
-assert_auto_before() {
+# before_fixture <site> <file> <needle>...: exit 0 when the 1500 chars before
+# the fixture block in <file> contain every needle.
+before_fixture() {
   local site="$1" file="$2"; shift 2
-  if "$REPO_ROOT/scripts/py.sh" - "$FIX/prompts-off/$site.txt" "$REPO_ROOT/$file" "$@" <<'PYEOF'; then
+  "$REPO_ROOT/scripts/py.sh" - "$FIX/prompts-off/$site.txt" "$REPO_ROOT/$file" "$@" <<'PYEOF'
 import sys
 fx = open(sys.argv[1]).read().rstrip('\n')
 body = open(sys.argv[2]).read()
 i = body.find(fx)
 if i < 0: sys.exit(1)
 before = body[max(0, i - 1500):i]
-needles = ['**Auto mode.**', 'auto.sh" is-on'] + sys.argv[3:]
-sys.exit(0 if all(n in before for n in needles) else 1)
+sys.exit(0 if all(n in before for n in sys.argv[3:]) else 1)
 PYEOF
+}
+
+# assert_auto_before <site> <file> <needle>...: the 1500 chars before the fixture
+# block contain '**Auto mode.**', 'auto.sh" is-on' (the quoted call) and every needle.
+assert_auto_before() {
+  local site="$1" file="$2"; shift 2
+  if before_fixture "$site" "$file" '**Auto mode.**' 'auto.sh" is-on' "$@"; then
     ok "on: $site auto paragraph precedes prompt in $file"
   else
     ng "on: $site auto paragraph precedes prompt in $file" "missing auto paragraph or needle: $*"
@@ -508,11 +514,14 @@ rm -f "$outfile" "$expectfile"
 
 # ---- Task 6: stage 1.5–2 sites -------------------------------------------------
 assert_prompt_kept queue-order commands/mi-continue.md
-assert_auto_before queue-order commands/mi-continue.md '"queue order" "accept"'
+# 1.19.0 (SAP-003): item 5 checks auto.sh mode, so express accepts the order too.
+t="on: queue-order auto/express paragraph (auto.sh mode) precedes prompt in commands/mi-continue.md"
+if before_fixture queue-order commands/mi-continue.md '**Auto and express mode.**' \
+     'auto.sh" mode' '"queue order" "accept"'; then ok "$t"; else ng "$t" "missing paragraph or needle"; fi
 assert_prompt_kept draw-skipped commands/mi-draw-diagrams.md
 assert_auto_before draw-skipped commands/mi-draw-diagrams.md '"generate skipped diagrams" "y"'
-assert_contains "item 7 Stop gains the auto-mode exception" commands/mi-continue.md \
-  'Do NOT auto-fire Step 2B from here — unless auto mode is on (`auto.sh is-on`), in which case continue straight into Step 2B without re-prompting (item 5 above already recorded'
+assert_contains "item 7 Stop continues into Step 2B only on a later auto/express batch" commands/mi-continue.md \
+  'Do NOT auto-fire Step 2B from here — except on a later batch in auto or express mode (`auto.sh mode` printed `auto` or `express` at item 5): there, continue straight into Step 2B without re-prompting (item 5 above already recorded'
 assert_contains "mi-run parses --auto" commands/mi-run.md '--auto'
 assert_contains "mi-run turns auto mode on right after init" commands/mi-run.md 'auto.sh" switch on <planning-mode>'
 assert_contains "mi-run asks for the planning mode when --auto names none" commands/mi-run.md \
@@ -799,8 +808,8 @@ else
 fi
 
 # Item 8: mi-run's usage/error string mentions --auto.
-assert_contains "mi-run usage/error string lists --auto" commands/mi-run.md \
-  '/mi-run <folder1> [<folder2> ...] [--archive-active] [--auto[=brainstorming|direct|auto]]'
+assert_contains "mi-run usage/error string lists --auto and --express" commands/mi-run.md \
+  '/mi-run <folder1> [<folder2> ...] [--archive-active] [--auto[=brainstorming|direct|auto]] [--express]'
 
 # Item 9: spec §3 rows 15 and 20 carry the concrete auto behaviour, not a placeholder.
 SPEC=docs/superpowers/specs/2026-09-25-auto-mode-design.md
@@ -1203,6 +1212,129 @@ if grep -qF 'affects the active feature immediately' "$REPO_ROOT/commands/mi-aut
 else
   assert_contains "$t" commands/mi-auto.md 'from the next todo item'
 fi
+
+# ---- Express mode start and mode prompt (1.19.0, SAP-001..003) -----------------
+
+# in_order <file> <text>...: exit 0 when every text occurs in <file>, in this order.
+in_order() {
+  python3 - "$REPO_ROOT/$1" "${@:2}" <<'PYEOF'
+import sys
+body = open(sys.argv[1]).read()
+pos = -1
+for needle in sys.argv[2:]:
+    i = body.find(needle, pos + 1)
+    if i < 0: sys.exit(1)
+    pos = i
+PYEOF
+}
+
+# SAP-001
+assert_contains "mi-run argument hint lists --express next to --auto" commands/mi-run.md \
+  'argument-hint: "<journal-folder> [<journal-folder>...] [--archive-active] [--auto[=brainstorming|direct|auto]] [--express]"'
+assert_contains "mi-run: only the exact token --express is the flag" commands/mi-run.md \
+  'Only the exact token `--express` is the flag: a bare `express` or `--express=<anything>` is a journal folder name'
+assert_contains "mi-run refuses --express with any form of auto, before anything is created" commands/mi-run.md \
+  'When `--express` comes together with any form of auto — `--auto`, `--auto=<mode>`, or a bare `auto` read as the flag — print this and stop, before the planning-mode question below and before anything is created'
+t="mi-run checks the --express/--auto conflict before the planning-mode question"
+if in_order commands/mi-run.md '**One mode at a time.**' 'Which planning mode should auto mode use'; then ok "$t"
+else ng "$t" "conflict check is not ahead of the planning-mode question"; fi
+t="mi-run turns express mode on right after init, after the auto switch"
+if in_order commands/mi-run.md "### Step 5 — Scaffold the cycle's" 'auto.sh" switch on <planning-mode>' \
+     'When `--express` was given in Step 1' 'auto.sh" express-switch on' '### Step 6'; then ok "$t"
+else ng "$t" "express-switch on is not in Step 5 after the auto switch"; fi
+assert_contains "README /mi-run row lists --express next to --auto" README.md \
+  '| `/mi-run <folder1> [<folder2> ...] [--auto[=brainstorming\|direct\|auto]] [--express]` |'
+
+# SAP-002
+t="auto.sh mode prints default with no quest cycle"
+out="$(cd "$empty" && MI_DATA_ROOT="$empty/none" "$A" mode 2>&1)"; rc=$?
+[[ $rc -eq 0 && "$out" == "default" ]] && ok "$t" || ng "$t" "rc=$rc out=[$out]"
+
+t="auto.sh mode between features follows the cycle switches"
+sb="$(make_sandbox)"
+a="$(run_in "$sb" "$A" mode 2>&1)"
+run_in "$sb" "$A" switch on direct >/dev/null 2>&1
+b="$(run_in "$sb" "$A" mode 2>&1)"
+run_in "$sb" "$A" express-switch on >/dev/null 2>&1
+c="$(run_in "$sb" "$A" mode 2>&1)"
+run_in "$sb" "$A" express-switch off >/dev/null 2>&1
+d="$(run_in "$sb" "$A" mode 2>&1)"
+[[ "$a|$b|$c|$d" == "default|auto|express|default" ]] && ok "$t" || ng "$t" "got $a|$b|$c|$d"
+
+t="auto.sh mode with a feature active prints its pinned mode, not a mid-feature switch"
+sb="$(make_sandbox)"
+run_in "$sb" "$A" express-switch on >/dev/null 2>&1
+run_in "$sb" "$P" activate >/dev/null 2>&1
+run_in "$sb" "$A" switch on direct >/dev/null 2>&1
+a="$(run_in "$sb" "$A" mode 2>&1)"
+run_in "$sb" "$P" finish >/dev/null 2>&1
+b="$(run_in "$sb" "$A" mode 2>&1)"
+[[ "$a|$b" == "express|auto" ]] && ok "$t" || ng "$t" "got $a|$b"
+
+t="auto.sh mode on a pre-1.19.0 active record follows the live auto switch"
+sb="$(make_sandbox)"
+run_in "$sb" "$P" activate >/dev/null 2>&1
+strip_pins "$sb"
+a="$(run_in "$sb" "$A" mode 2>&1)"
+run_in "$sb" "$A" switch on direct >/dev/null 2>&1
+b="$(run_in "$sb" "$A" mode 2>&1)"
+[[ "$a|$b" == "default|auto" ]] && ok "$t" || ng "$t" "got $a|$b"
+
+t="mode words run through Step 2B's backends leave exactly the named mode on"
+# Step 2B item 2.5's table: express / default / auto <planning-mode>, from each mode.
+got=""
+for start in default auto express; do
+  for word in express default auto-direct; do
+    sb="$(make_sandbox)"
+    case "$start" in
+      auto)    run_in "$sb" "$A" switch on brainstorming >/dev/null 2>&1 ;;
+      express) run_in "$sb" "$A" express-switch on >/dev/null 2>&1 ;;
+    esac
+    case "$word:$start" in
+      express:express|default:default) ;;
+      express:*)       run_in "$sb" "$A" express-switch on >/dev/null 2>&1 ;;
+      default:auto)    run_in "$sb" "$A" switch off >/dev/null 2>&1 ;;
+      default:express) run_in "$sb" "$A" express-switch off >/dev/null 2>&1 ;;
+      auto-direct:*)   run_in "$sb" "$A" switch on direct >/dev/null 2>&1 ;;
+    esac
+    m="$(run_in "$sb" "$A" mode 2>/dev/null)"
+    [[ "$m" == "auto" ]] && m="auto-$(run_in "$sb" "$A" planning-mode 2>/dev/null)"
+    both="$(run_in "$sb" "$P" get-top auto-mode 2>/dev/null)$(run_in "$sb" "$P" get-top express-mode 2>/dev/null)"
+    [[ "$both" == "truetrue" ]] && m="$m(both-on)"
+    got="$got$m,"
+  done
+done
+want="express,default,auto-direct,express,default,auto-direct,express,default,auto-direct,"
+[[ "$got" == "$want" ]] && ok "$t" || ng "$t" "got $got"
+
+assert_contains "item 5 shows the mode prompt" commands/mi-continue.md \
+  '> "Mode: **<mode>**. Reply `/mi-continue` to keep it, or add `default`, `auto [brainstorming|direct|auto]` or `express` to switch (e.g. `/mi-continue express`)."'
+t="the mode prompt follows the order prompt, whose sentence is unchanged"
+if in_order commands/mi-continue.md "$(cat "$FIX/prompts-off/queue-order.txt")" '**Mode prompt.**' '"Mode: **<mode>**.'; then ok "$t"
+else ng "$t" "mode prompt is not after the order prompt"; fi
+assert_contains "Step 2B takes the mode word out before any order check" commands/mi-continue.md \
+  'Take it out first, before any order check'
+assert_contains "Step 2B: a mode word is never a feature name" commands/mi-continue.md \
+  'A mode word is never read as a feature name.'
+t="Step 2B applies the mode word after the order checks and before queue-rationale.md is written"
+if in_order commands/mi-continue.md '### Pre-flight Step 2B' '2. **Validate the order.**' \
+     'check-feature-test-pin' '2.5. **Apply the mode word.**' "3. **Write the cycle's \`queue-rationale.md\`.**" \
+     '5. **Auto-fire `/mi-apply-impact`.**'; then ok "$t"
+else ng "$t" "item 2.5 is not between the order checks and item 3"; fi
+assert_contains "Step 2B: a refused reply switches nothing" commands/mi-continue.md \
+  'Runs only once item 2 has accepted the order — a refused reply switches nothing.'
+
+# SAP-003
+assert_contains "item 7: a first batch stops for the mode prompt in every mode" commands/mi-continue.md \
+  'a first batch waits for the reply to the mode prompt in every mode'
+t="/mi-continue fences use no positional \$<digit> reference (it takes the mode word as an argument)"
+if python3 - "$REPO_ROOT/commands/mi-continue.md" <<'PYEOF'; then ok "$t"; else ng "$t" "found \$<digit> in a fence"; fi
+import re, sys
+s = open(sys.argv[1]).read()
+fences = re.findall(r'```bash\n(.*?)```', s, re.S)
+sys.exit(0 if fences and not any(re.search(r'\$\{?[0-9]', f) for f in fences) else 1)
+PYEOF
+assert_contains "project doc lists auto.sh mode" docs/millwright-inspector-project.md '`mode` (1.19.0'
 
 # ---- end of tests --------------------------------------------------------------
 echo
