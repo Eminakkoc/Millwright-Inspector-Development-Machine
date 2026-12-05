@@ -313,14 +313,14 @@ b="$(run_in "$sb" "$A" planning-mode 2>/dev/null)"
 t="schema rejects an unknown auto-planning-mode"
 if run_in "$sb" "$P" set-top auto-planning-mode=inline >/dev/null 2>&1; then ng "$t" "exit 0"; else ok "$t"; fi
 
-t="auto.sh switch on/off toggles diagram-prompt on the active feature"
+t="auto.sh switch on/off leaves diagram-prompt on the active feature untouched (1.19.0)"
 sb="$(make_sandbox)"
 run_in "$sb" "$P" activate >/dev/null 2>&1
 run_in "$sb" "$A" switch on brainstorming >/dev/null 2>&1
 a="$(run_in "$sb" "$P" get diagram-prompt 2>/dev/null)"
 run_in "$sb" "$A" switch off >/dev/null 2>&1
 b="$(run_in "$sb" "$P" get diagram-prompt 2>/dev/null)"
-[[ "$a|$b" == "auto|prompt" ]] && ok "$t" || ng "$t" "got $a|$b"
+[[ "$a|$b" == "prompt|prompt" ]] && ok "$t" || ng "$t" "got $a|$b"
 
 t="auto.sh switch status prints current state"
 out="$(run_in "$sb" "$A" switch status 2>/dev/null)"
@@ -904,6 +904,305 @@ for sh in bash zsh; do
     fi
   done
 done
+
+# ---- Express mode selection (1.19.0, SEL-001..005) ----------------------------
+
+PF_REL="millwright-inspector/quest/2026-09-25-demo/progress.md"
+
+# strip_pins <sb> — make the active record look like one activated before
+# 1.19.0: no feature-mode, no feature-planning-mode.
+strip_pins() {
+  python3 - "$1/$PF_REL" <<'PYEOF'
+import re, sys, yaml
+p = sys.argv[1]
+s = open(p).read()
+m = re.match(r'^---\n(.*?)\n---\n(.*)$', s, re.DOTALL)
+fm = yaml.safe_load(m.group(1))
+fm['active'].pop('feature-mode', None)
+fm['active'].pop('feature-planning-mode', None)
+open(p, 'w').write('---\n' + yaml.safe_dump(fm, default_flow_style=False, sort_keys=False) + '---\n' + m.group(2))
+PYEOF
+}
+
+# SEL-001
+t="set-top writes express-mode; a cycle without it reads null"
+sb="$(make_sandbox)"
+a="$(run_in "$sb" "$P" get-top express-mode 2>&1)"
+run_in "$sb" "$P" set-top express-mode=true >/dev/null 2>&1
+b="$(run_in "$sb" "$P" get-top express-mode 2>&1)"
+[[ "$a|$b" == "null|true" ]] && ok "$t" || ng "$t" "got $a|$b"
+
+t="schema rejects non-boolean express-mode (set-top leaves file untouched)"
+before="$(cat "$sb/$PF_REL")"
+if run_in "$sb" "$P" set-top express-mode=maybe >/dev/null 2>&1; then ng "$t" "exit 0"
+elif [[ "$(cat "$sb/$PF_REL")" != "$before" ]]; then ng "$t" "file changed"
+else ok "$t"; fi
+
+t="activate pins feature-mode: default, express, auto, and auto when both switches are on"
+got=""
+for sets in "auto-mode=false" "express-mode=true" "auto-mode=true" "auto-mode=true express-mode=true"; do
+  sb="$(make_sandbox)"
+  # shellcheck disable=SC2086
+  run_in "$sb" "$P" set-top $sets >/dev/null 2>&1
+  run_in "$sb" "$P" activate >/dev/null 2>&1
+  got="$got$(run_in "$sb" "$P" get feature-mode 2>&1),"
+done
+[[ "$got" == "default,express,auto,auto," ]] && ok "$t" || ng "$t" "got $got"
+
+t="activate copies auto-planning-mode as feature-planning-mode only when it is set"
+sb="$(make_sandbox)"
+run_in "$sb" "$P" activate >/dev/null 2>&1
+a="$(run_in "$sb" "$P" get feature-planning-mode 2>&1)"
+run_in "$sb" "$P" finish >/dev/null 2>&1
+run_in "$sb" "$P" set-top auto-planning-mode=direct >/dev/null 2>&1
+run_in "$sb" "$P" activate >/dev/null 2>&1
+b="$(run_in "$sb" "$P" get feature-planning-mode 2>&1)"
+[[ "$a|$b" == "null|direct" ]] && ok "$t" || ng "$t" "got $a|$b"
+
+t="an active record without feature-mode still validates"
+sb="$(make_sandbox --auto)"
+run_in "$sb" "$P" activate >/dev/null 2>&1
+strip_pins "$sb"
+if run_in "$sb" "$FM" validate "$sb/$PF_REL" progress >/dev/null 2>&1; then ok "$t"; else ng "$t" "validate failed"; fi
+
+# SEL-002
+t="the two switches never leave both modes on"
+sb="$(make_sandbox)"
+bad=""
+for step in "switch on direct" "express-switch on" "switch on auto" "express-switch off" \
+            "express-switch on" "switch off" "switch on brainstorming" "express-switch off"; do
+  # shellcheck disable=SC2086
+  run_in "$sb" "$A" $step >/dev/null 2>&1
+  am="$(run_in "$sb" "$P" get-top auto-mode 2>/dev/null)"
+  em="$(run_in "$sb" "$P" get-top express-mode 2>/dev/null)"
+  [[ "$am" == "true" && "$em" == "true" ]] && bad="$bad [$step]"
+done
+[[ -z "$bad" ]] && ok "$t" || ng "$t" "both on after:$bad"
+
+t="express on turns auto off; auto on turns express off; each off leaves the other alone"
+sb="$(make_sandbox)"
+run_in "$sb" "$A" switch on direct >/dev/null 2>&1
+run_in "$sb" "$A" express-switch on >/dev/null 2>&1
+s1="$(run_in "$sb" "$P" get-top auto-mode 2>/dev/null)/$(run_in "$sb" "$P" get-top express-mode 2>/dev/null)"
+run_in "$sb" "$A" switch on direct >/dev/null 2>&1
+s2="$(run_in "$sb" "$P" get-top auto-mode 2>/dev/null)/$(run_in "$sb" "$P" get-top express-mode 2>/dev/null)"
+run_in "$sb" "$A" express-switch off >/dev/null 2>&1
+s3="$(run_in "$sb" "$P" get-top auto-mode 2>/dev/null)/$(run_in "$sb" "$P" get-top express-mode 2>/dev/null)"
+run_in "$sb" "$A" express-switch on >/dev/null 2>&1
+run_in "$sb" "$A" switch off >/dev/null 2>&1
+s4="$(run_in "$sb" "$P" get-top auto-mode 2>/dev/null)/$(run_in "$sb" "$P" get-top express-mode 2>/dev/null)"
+[[ "$s1|$s2|$s3|$s4" == "false/true|true/false|true/false|false/true" ]] && ok "$t" || ng "$t" "got $s1|$s2|$s3|$s4"
+
+t="express off after express on leaves default mode (is-on off, status off)"
+sb="$(make_sandbox)"
+run_in "$sb" "$A" express-switch on >/dev/null 2>&1
+run_in "$sb" "$A" express-switch off >/dev/null 2>&1
+run_in "$sb" "$P" activate >/dev/null 2>&1
+fm_="$(run_in "$sb" "$P" get feature-mode 2>/dev/null)"
+if run_in "$sb" "$A" is-on >/dev/null 2>&1; then ng "$t" "is-on exit 0"
+else [[ "$fm_" == "default" ]] && ok "$t" || ng "$t" "feature-mode=$fm_"; fi
+
+# SEL-003
+LEDGER_REL="millwright-inspector/quest/2026-09-25-demo/context-ledger.md"
+
+t="express-switch on/off between features prints ON/OFF and logs express-mode-switch rows"
+sb="$(make_sandbox)"
+on_out="$(run_in "$sb" "$A" express-switch on 2>/dev/null)"
+off_out="$(run_in "$sb" "$A" express-switch off 2>/dev/null)"
+if [[ "$on_out" == "express mode ON" && "$off_out" == "express mode OFF" ]] \
+   && grep -qF '| - | /mi-express | express-mode-switch | small | main | express-mode → on |' "$sb/$LEDGER_REL" \
+   && grep -qF '| - | /mi-express | express-mode-switch | small | main | express-mode → off |' "$sb/$LEDGER_REL"; then
+  ok "$t"
+else
+  ng "$t" "on=[$on_out] off=[$off_out]"
+fi
+
+t="express-switch with no argument prints the state; with a feature active, also its mode"
+sb="$(make_sandbox)"
+a="$(run_in "$sb" "$A" express-switch "" 2>/dev/null)"
+run_in "$sb" "$A" express-switch on >/dev/null 2>&1
+b="$(run_in "$sb" "$A" express-switch 2>/dev/null)"
+run_in "$sb" "$P" activate >/dev/null 2>&1
+run_in "$sb" "$A" express-switch off >/dev/null 2>&1
+c="$(run_in "$sb" "$A" express-switch 2>/dev/null | tr '\n' '|')"
+[[ "$a" == "express mode: off" && "$b" == "express mode: on" \
+   && "$c" == "express mode: off|alpha runs in express mode|" ]] && ok "$t" || ng "$t" "a=[$a] b=[$b] c=[$c]"
+
+t="express-switch accepts a padded argument"
+sb="$(make_sandbox)"
+out="$(run_in "$sb" "$A" express-switch "  on  " 2>/dev/null)"
+[[ "$out" == "express mode ON" && "$(run_in "$sb" "$P" get-top express-mode 2>/dev/null)" == "true" ]] \
+  && ok "$t" || ng "$t" "out=[$out]"
+
+for bad_arg in "on now" "On" "yes" "status"; do
+  t="express-switch '$bad_arg' prints the usage line and changes nothing"
+  sb="$(make_sandbox)"
+  before="$(cat "$sb/$PF_REL")"
+  err="$(run_in "$sb" "$A" express-switch "$bad_arg" 2>&1 >/dev/null)"; rc=$?
+  if [[ $rc -ne 0 && "$err" == "usage: /mi-express [on|off]" && "$(cat "$sb/$PF_REL")" == "$before" \
+        && ! -e "$sb/$LEDGER_REL" ]]; then
+    ok "$t"
+  else
+    ng "$t" "rc=$rc err=[$err]"
+  fi
+done
+
+t="express-switch with two arguments prints the usage line"
+sb="$(make_sandbox)"
+err="$(run_in "$sb" "$A" express-switch on now 2>&1 >/dev/null)"; rc=$?
+[[ $rc -ne 0 && "$err" == "usage: /mi-express [on|off]" ]] && ok "$t" || ng "$t" "rc=$rc err=[$err]"
+
+t="express-switch refuses without a quest cycle, with the auto switch's message"
+err="$(cd "$empty" && MI_DATA_ROOT="$empty/none" "$A" express-switch on 2>&1)"; rc=$?
+[[ $rc -ne 0 && "$err" == *"no active quest cycle — run /mi-run first"* ]] && ok "$t" || ng "$t" "rc=$rc err=[$err]"
+
+t="express-switch logs no ledger row when the set-top write fails"
+sb="$(make_sandbox)"
+python3 - "$sb/$PF_REL" <<'PYEOF'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+open(p, 'w').write(s.replace('---\n', '---\nreview-backend: bogus\n', 1))
+PYEOF
+err="$(run_in "$sb" "$A" express-switch on 2>&1)"; rc=$?
+if [[ $rc -ne 0 && "$err" == *"could not write express-mode"* ]] \
+   && ! grep -qF 'express-mode-switch' "$sb/$LEDGER_REL" 2>/dev/null; then
+  ok "$t"
+else
+  ng "$t" "rc=$rc err=[$err]"
+fi
+
+assert_contains "/mi-express command wraps auto.sh express-switch" commands/mi-express.md 'auto.sh" express-switch'
+t="/mi-express fences use no positional \$<digit> reference"
+if python3 - "$REPO_ROOT/commands/mi-express.md" <<'PYEOF'; then ok "$t"; else ng "$t" "found \$<digit> in a fence"; fi
+import re, sys
+s = open(sys.argv[1]).read()
+fences = re.findall(r'```bash\n(.*?)```', s, re.S)
+sys.exit(0 if fences and not any(re.search(r'\$\{?[0-9]', f) for f in fences) else 1)
+PYEOF
+assert_contains "README lists /mi-express" README.md '/mi-express'
+assert_contains "project doc lists /mi-express" docs/millwright-inspector-project.md '/mi-express'
+
+# SEL-004
+t="is-on with no active feature prints no error"
+sb="$(make_sandbox --auto)"
+err="$(run_in "$sb" "$A" is-on 2>&1 >/dev/null)"; rc=$?
+[[ $rc -eq 0 && -z "$err" ]] && ok "$t" || ng "$t" "rc=$rc err=[$err]"
+
+t="is-on follows the mode pinned at activation, not a mid-feature switch; the next feature pins the new mode"
+sb="$(make_sandbox --auto)"
+run_in "$sb" "$P" activate >/dev/null 2>&1
+run_in "$sb" "$A" switch off >/dev/null 2>&1
+if run_in "$sb" "$A" is-on >/dev/null 2>&1; then a=on; else a=off; fi
+run_in "$sb" "$P" finish >/dev/null 2>&1
+run_in "$sb" "$P" activate >/dev/null 2>&1
+if run_in "$sb" "$A" is-on >/dev/null 2>&1; then b=on; else b=off; fi
+[[ "$a|$b" == "on|off" ]] && ok "$t" || ng "$t" "got $a|$b"
+
+t="is-on stays off for a default feature after a mid-feature /mi-auto on"
+sb="$(make_sandbox)"
+run_in "$sb" "$P" activate >/dev/null 2>&1
+run_in "$sb" "$A" switch on direct >/dev/null 2>&1
+if run_in "$sb" "$A" is-on >/dev/null 2>&1; then ng "$t" "exit 0"; else ok "$t"; fi
+
+t="planning-mode keeps the pinned copy after a mid-feature /mi-auto on <other>"
+sb="$(make_sandbox)"
+run_in "$sb" "$A" switch on direct >/dev/null 2>&1
+run_in "$sb" "$P" activate >/dev/null 2>&1
+run_in "$sb" "$A" switch on brainstorming >/dev/null 2>&1
+a="$(run_in "$sb" "$A" planning-mode 2>/dev/null)"
+run_in "$sb" "$P" set planning-mode=brainstorming >/dev/null 2>&1
+b="$(run_in "$sb" "$A" planning-mode 2>/dev/null)"
+run_in "$sb" "$P" set planning-mode=none >/dev/null 2>&1
+c="$(run_in "$sb" "$A" planning-mode 2>/dev/null)"
+[[ "$a|$b|$c" == "direct|brainstorming|direct" ]] && ok "$t" || ng "$t" "got $a|$b|$c"
+
+t="planning-mode: a pinned feature with no feature-planning-mode reads brainstorming, not a later cycle pick"
+sb="$(make_sandbox)"
+run_in "$sb" "$P" activate >/dev/null 2>&1
+run_in "$sb" "$A" switch on direct >/dev/null 2>&1
+out="$(run_in "$sb" "$A" planning-mode 2>/dev/null)"
+[[ "$out" == "brainstorming" ]] && ok "$t" || ng "$t" "got $out"
+
+t="pre-1.19.0 active record follows the live switches (is-on and planning-mode)"
+sb="$(make_sandbox)"
+run_in "$sb" "$P" activate >/dev/null 2>&1
+strip_pins "$sb"
+if run_in "$sb" "$A" is-on >/dev/null 2>&1; then a=on; else a=off; fi
+run_in "$sb" "$A" switch on direct >/dev/null 2>&1
+if run_in "$sb" "$A" is-on >/dev/null 2>&1; then b=on; else b=off; fi
+c="$(run_in "$sb" "$A" planning-mode 2>/dev/null)"
+[[ "$a|$b|$c" == "off|on|direct" ]] && ok "$t" || ng "$t" "got $a|$b|$c"
+
+t="reset carries feature-mode + feature-planning-mode and seeds diagram-prompt from them"
+sb="$(make_sandbox)"
+run_in "$sb" "$A" switch on direct >/dev/null 2>&1
+run_in "$sb" "$P" activate >/dev/null 2>&1
+run_in "$sb" "$A" switch off >/dev/null 2>&1
+run_in "$sb" "$P" reset >/dev/null 2>&1
+a="$(run_in "$sb" "$P" get feature-mode 2>/dev/null)/$(run_in "$sb" "$P" get feature-planning-mode 2>/dev/null)/$(run_in "$sb" "$P" get diagram-prompt 2>/dev/null)"
+run_in "$sb" "$P" finish >/dev/null 2>&1
+run_in "$sb" "$P" activate >/dev/null 2>&1
+run_in "$sb" "$A" switch on brainstorming >/dev/null 2>&1
+run_in "$sb" "$P" reset >/dev/null 2>&1
+b="$(run_in "$sb" "$P" get feature-mode 2>/dev/null)/$(run_in "$sb" "$P" get diagram-prompt 2>/dev/null)"
+if run_in "$sb" "$A" is-on >/dev/null 2>&1; then c=on; else c=off; fi
+[[ "$a|$b|$c" == "auto/direct/auto|default/prompt|off" ]] && ok "$t" || ng "$t" "got $a|$b|$c"
+
+t="reset of a pre-1.19.0 record adds no feature-mode and seeds diagram-prompt from auto-mode"
+sb="$(make_sandbox --auto)"
+run_in "$sb" "$P" activate >/dev/null 2>&1
+strip_pins "$sb"
+run_in "$sb" "$P" reset >/dev/null 2>&1
+got="$(run_in "$sb" "$P" get feature-mode 2>/dev/null)/$(run_in "$sb" "$P" get diagram-prompt 2>/dev/null)"
+[[ "$got" == "null/auto" ]] && ok "$t" || ng "$t" "got $got"
+
+# SEL-005
+t="mid-feature /mi-auto on prints the next-item line and leaves the active record untouched"
+sb="$(make_sandbox)"
+run_in "$sb" "$P" activate >/dev/null 2>&1
+before="$(run_in "$sb" "$P" get diagram-prompt 2>/dev/null)/$(run_in "$sb" "$P" get feature-mode 2>/dev/null)/$(run_in "$sb" "$P" get feature-planning-mode 2>/dev/null)"
+out="$(run_in "$sb" "$A" switch on direct 2>/dev/null)"
+after="$(run_in "$sb" "$P" get diagram-prompt 2>/dev/null)/$(run_in "$sb" "$P" get feature-mode 2>/dev/null)/$(run_in "$sb" "$P" get feature-planning-mode 2>/dev/null)"
+want="auto mode ON (planning mode: direct) — remaining questions this cycle will be answered automatically
+auto mode is on from the next todo item; alpha finishes in default mode. Use /mi-abort-workflow to stop it now."
+if [[ "$out" == "$want" && "$before" == "$after" && "$after" == "prompt/default/null" ]] \
+   && grep -qF '| 2 | /mi-auto | auto-mode-switch | small | main | auto-mode → on (planning mode: direct) |' "$sb/$LEDGER_REL"; then
+  ok "$t"
+else
+  ng "$t" "out=[$out] before=$before after=$after"
+fi
+
+t="mid-feature /mi-express on|off prints the next-item line with the new cycle mode"
+sb="$(make_sandbox --auto)"
+run_in "$sb" "$P" activate >/dev/null 2>&1
+a="$(run_in "$sb" "$A" express-switch on 2>/dev/null)"
+b="$(run_in "$sb" "$A" express-switch off 2>/dev/null)"
+want_a="express mode ON
+express mode is on from the next todo item; alpha finishes in auto mode. Use /mi-abort-workflow to stop it now."
+want_b="express mode OFF
+default mode is on from the next todo item; alpha finishes in auto mode. Use /mi-abort-workflow to stop it now."
+if [[ "$a" == "$want_a" && "$b" == "$want_b" \
+      && "$(run_in "$sb" "$P" get diagram-prompt 2>/dev/null)" == "auto" ]] \
+   && grep -qF '| 2 | /mi-express | express-mode-switch | small | main | express-mode → on |' "$sb/$LEDGER_REL"; then
+  ok "$t"
+else
+  ng "$t" "a=[$a] b=[$b]"
+fi
+
+t="a switch on a pre-1.19.0 active record prints only its ON/OFF line"
+sb="$(make_sandbox)"
+run_in "$sb" "$P" activate >/dev/null 2>&1
+strip_pins "$sb"
+out="$(run_in "$sb" "$A" express-switch on 2>/dev/null)"
+[[ "$out" == "express mode ON" ]] && ok "$t" || ng "$t" "out=[$out]"
+
+t="/mi-auto prose describes the next-todo-item rule, not an immediate switch"
+if grep -qF 'affects the active feature immediately' "$REPO_ROOT/commands/mi-auto.md"; then
+  ng "$t" "old 'immediately' sentence still in commands/mi-auto.md"
+else
+  assert_contains "$t" commands/mi-auto.md 'from the next todo item'
+fi
 
 # ---- end of tests --------------------------------------------------------------
 echo

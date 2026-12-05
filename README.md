@@ -154,7 +154,9 @@ For the full prose walkthrough with every nuance (preflight checks, ingest decis
 
 A cycle-wide switch that lets the millwright answer most stage 1.5–8 prompts itself, so the inspector isn't typing `brainstorming`, `y`, `approve`, and so on for every feature.
 
-**Turning it on.** `/mi-run <folder1> [<folder2> ...] --auto` starts the cycle with auto mode already on. Mid-cycle, `/mi-auto on` / `/mi-auto off` flips it; `/mi-auto` with no argument prints the current state. Turning it on while a prompt is already waiting lets the inspector answer that one prompt — auto mode takes over from the next.
+**Turning it on.** `/mi-run <folder1> [<folder2> ...] --auto` starts the cycle with auto mode already on. Mid-cycle, `/mi-auto on` / `/mi-auto off` flips it; `/mi-auto` with no argument prints the current state. A switch takes effect from the next todo item: each feature keeps the mode it started in, so switching while a feature is active prints `<mode> mode is on from the next todo item; <feature> finishes in <its mode> mode. Use /mi-abort-workflow to stop it now.` and leaves that feature as it was.
+
+**One mode at a time.** A cycle runs in exactly one of three modes: default, auto or express. `/mi-express on` turns express on and auto off; `/mi-auto on` turns auto on and express off; turning either off leaves default mode. `/mi-express` with no argument prints the express state and, while a feature is active, the mode that feature runs in.
 
 **Planning mode.** Every time you turn auto mode on, it asks which planning mode to use at stage 3: `brainstorming` (design questions first, then spec → plan → sub-agents) or `direct` (the millwright implements straight from the blueprint). Skip the question by naming it: `/mi-run … --auto=direct` or `/mi-auto on direct`. At each feature's stage-2 blueprint stop, the hand-off message names the mode stage 3 will use; reply `brainstorming` or `direct` there to change it for that feature only. In `direct` mode, auto mode follows the same end-of-chain rules as the brainstorming chain: blocking questions are deferred, open points are walked through at the end, and the workflow carries on with `/mi-continue` by itself.
 
@@ -209,7 +211,8 @@ See `docs/millwright-inspector-project.md` for the full stage-by-stage reference
 | `/mi-update-blueprint`       | inspector   | Manually rotate + regenerate `blueprints/current/` with a reason.           |
 | `/mi-update-todo-list`       | inspector   | Add / cancel / change state on todo items (state-machine safe).            |
 | `/mi-sidequest`              | inspector   | Mid-workflow Q&A or small fix via an isolated side-quest sub-agent; `--write` for source edits. |
-| `/mi-auto [on [brainstorming\|direct\|auto] \| off]` | inspector   | Turn auto mode on/off for the active cycle, or show its state (no argument). `on` asks for the stage-3 planning mode unless you name it. |
+| `/mi-auto [on [brainstorming\|direct\|auto] \| off]` | inspector   | Turn auto mode on/off for the active cycle, or show its state (no argument). `on` asks for the stage-3 planning mode unless you name it, and turns express off. Takes effect from the next todo item. |
+| `/mi-express [on \| off]`    | inspector   | Turn express mode on/off for the active cycle, or show its state (no argument). `on` turns auto off. Takes effect from the next todo item. |
 | `/mi-implement`              | inspector   | Ends the stage-3 brainstorming design Q&A and hands off to spec → plan → sub-agent implementation under the auto-mode end-of-chain rules. |
 
 **Blueprint review (v1.5.0+ token-reduction refit):**

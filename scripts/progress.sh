@@ -9,10 +9,14 @@
 #
 # Usage:
 #   progress.sh init [--auto] <todo-list-id> <feature1> [<feature2> ...]  # stage 1: scaffold
-#   progress.sh activate                     # stage 2: pop queue[0] into active
+#   progress.sh activate                     # stage 2: pop queue[0] into active; pins the
+#                                            # cycle's mode as feature-mode (and
+#                                            # auto-planning-mode as feature-planning-mode)
 #   progress.sh finish                       # stage 8: active -> completed, active=null
 #   progress.sh requeue                      # abort --drop-feature=requeue: active -> end of queue, active=null
-#   progress.sh reset                        # abort recovery: keep feature+branch, reset other active fields
+#   progress.sh reset                        # abort recovery: keep feature+branch (and the
+#                                            # pinned feature-mode / feature-planning-mode),
+#                                            # reset other active fields
 #   progress.sh reorder <feature1> [<feature2> ...]  # stage 1.5: rewrite queue order;
 #                                                    # new order MUST be a permutation of the
 #                                                    # existing queue (same set of features —
@@ -174,6 +178,14 @@ if not fm.get('queue'):
     sys.stderr.write("error: queue is empty — nothing to activate\n")
     sys.exit(1)
 feat = fm['queue'].pop(0)
+# Pin the cycle's mode (auto wins over express) so a switch made while this
+# feature is active reaches only the next todo item.
+if fm.get('auto-mode') is True:
+    feature_mode = 'auto'
+elif fm.get('express-mode') is True:
+    feature_mode = 'express'
+else:
+    feature_mode = 'default'
 fm['active'] = {
     'feature': feat,
     'branch': None,
@@ -191,11 +203,14 @@ fm['active'] = {
     'inspector-review-completed': False,
     'manual-test-state': 'none',
     'manual-test-failure-policy': 'none',
+    'feature-mode': feature_mode,
     'worktree-path': wt_path,
     'git-common-dir': git_common_dir,
     'git-worktree-dir': git_worktree_dir,
     'activation-id': activation_id,
 }
+if fm.get('auto-planning-mode') is not None:
+    fm['active']['feature-planning-mode'] = fm['auto-planning-mode']
 with open(path, 'w', encoding='utf-8', newline='\n') as f:
     f.write('---\n')
     f.write(yaml.safe_dump(fm, default_flow_style=False, sort_keys=False))
@@ -309,6 +324,9 @@ with open(path, encoding='utf-8') as f:
 m = re.match(r'^---\n(.*?)\n---\n(.*)$', content, re.DOTALL)
 fm = yaml.safe_load(m.group(1)) or {}
 old = fm['active']
+# A reset feature stays in the mode it started in: seed diagram-prompt from
+# its pinned feature-mode, or from the live switch for a pre-1.19.0 record.
+mode = old.get('feature-mode') or ('auto' if fm.get('auto-mode') is True else 'default')
 fm['active'] = {
     'feature': old['feature'],
     'branch': old.get('branch'),
@@ -319,7 +337,7 @@ fm['active'] = {
     'planning-mode': 'none',
     'review-mode': 'none',
     'review-mode-suggestion': 'none',
-    'diagram-prompt': 'auto' if fm.get('auto-mode') is True else 'prompt',
+    'diagram-prompt': 'auto' if mode == 'auto' else 'prompt',
     'diagram-rendering': 'never',
     'implementation-diagrams-skipped': False,
     'implementation-completed': False,
@@ -331,6 +349,9 @@ fm['active'] = {
     'git-worktree-dir': old.get('git-worktree-dir'),
     'activation-id': activation_id,
 }
+for key in ('feature-mode', 'feature-planning-mode'):
+    if old.get(key) is not None:
+        fm['active'][key] = old[key]
 with open(path, 'w', encoding='utf-8', newline='\n') as f:
     f.write('---\n')
     f.write(yaml.safe_dump(fm, default_flow_style=False, sort_keys=False))

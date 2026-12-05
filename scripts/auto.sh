@@ -5,8 +5,18 @@
 #
 # Spec: docs/superpowers/specs/2026-09-25-auto-mode-design.md
 #
+# Modes (1.19.0). A cycle runs in one of default, auto or express, derived
+# from two top-level switches: auto-mode true → auto; else express-mode true →
+# express; else default. `progress.sh activate` pins that mode on the feature
+# as active.feature-mode, and every check made while a feature is active reads
+# the pinned copy, so a switch made mid-feature reaches only the next todo
+# item. A feature activated before 1.19.0 has no feature-mode and follows the
+# live auto-mode switch.
+#
 # Usage:
-#   auto.sh is-on                                   # exit 0 when auto-mode is on; 1 otherwise
+#   auto.sh is-on                                   # exit 0 when the mode in force is auto: the
+#                                                 # active feature's pinned mode, or between
+#                                                 # features the cycle's mode; 1 otherwise
 #                                                 # (no cycle / missing field / unreadable = off)
 #   auto.sh answer "<prompt>" "<answer>" [--cmd <cmd>]
 #                                                 # prints `auto: <prompt> → <answer>` and appends
@@ -15,12 +25,23 @@
 #                                                 # A ledger failure only warns.
 #   auto.sh switch on <brainstorming|direct|auto> # /mi-auto backend. `on` requires the
 #   auto.sh switch off|status                     # planning mode, so turning auto mode on
-#                                                 # always records the inspector's choice.
+#                                                 # always records the inspector's choice;
+#                                                 # it also turns express off. `status`
+#                                                 # reports the cycle's auto switch alone.
+#   auto.sh express-switch [on|off]               # /mi-express backend. The argument, trimmed,
+#                                                 # must be exactly on, off or empty (status);
+#                                                 # anything else prints the usage line and
+#                                                 # changes nothing. `on` also turns auto off.
+#                                                 # A switch made while a feature is active
+#                                                 # (either command) writes only the cycle
+#                                                 # switches and prints the next-item line.
 #   auto.sh planning-mode                         # prints the stage-3 planning mode auto mode
-#                                                 # uses: active.planning-mode when set (the
-#                                                 # stage-2 pick), else auto-planning-mode,
-#                                                 # else brainstorming. `auto` (the cycle's
-#                                                 # choice) means: judge each feature by size.
+#                                                 # uses. Active feature: its own stage-2 pick,
+#                                                 # else feature-planning-mode, else
+#                                                 # brainstorming (pre-1.19.0 record: the live
+#                                                 # auto-planning-mode). Between features:
+#                                                 # auto-planning-mode, else brainstorming.
+#                                                 # `auto` means: judge each feature by size.
 #   auto.sh create-branch <slug> <config.md>      # dirty tracked tree (data root excluded) →
 #                                                 # exit 3; else creates feat/<slug> (or -2, -3,
 #                                                 # ...), switches to it, rewrites config.md's
@@ -39,12 +60,6 @@ source "$(dirname "$0")/internal/common.sh"
 PROG="${MI_PLUGIN_ROOT}/scripts/progress.sh"
 LEDGER="${MI_PLUGIN_ROOT}/scripts/ledger.sh"
 
-auto_is_on() {
-  local v
-  v="$("$PROG" get-top auto-mode 2>/dev/null)" || return 1
-  [[ "$v" == "true" ]]
-}
-
 auto_planning_mode() {
   local v
   v="$("$PROG" get-top auto-planning-mode 2>/dev/null)" || v=""
@@ -56,6 +71,97 @@ auto_planning_mode() {
 
 active_feature() {
   "$PROG" get-active 2>/dev/null || echo null
+}
+
+has_active() {
+  local a
+  a="$(active_feature)"
+  [[ -n "$a" && "$a" != "null" ]]
+}
+
+# The cycle's mode from its two switches; auto wins when both are on.
+cycle_mode() {
+  if [[ "$("$PROG" get-top auto-mode 2>/dev/null)" == "true" ]]; then
+    echo auto
+  elif [[ "$("$PROG" get-top express-mode 2>/dev/null)" == "true" ]]; then
+    echo express
+  else
+    echo default
+  fi
+}
+
+# The active feature's pinned feature-mode; empty for a feature activated
+# before 1.19.0. Call only while a feature is active.
+pinned_mode() {
+  local m
+  m="$("$PROG" get feature-mode 2>/dev/null)" || m=""
+  case "$m" in
+    default|auto|express) echo "$m" ;;
+  esac
+}
+
+# The mode the active feature runs in: its pinned mode, else the live auto
+# switch. Call only while a feature is active.
+feature_mode() {
+  local m
+  m="$(pinned_mode)"
+  if [[ -n "$m" ]]; then
+    echo "$m"
+  elif [[ "$("$PROG" get-top auto-mode 2>/dev/null)" == "true" ]]; then
+    echo auto
+  else
+    echo default
+  fi
+}
+
+# The mode in force now: the active feature's, or between features the cycle's.
+current_mode() {
+  if has_active; then
+    feature_mode
+  else
+    cycle_mode
+  fi
+}
+
+auto_is_on() {
+  [[ "$(current_mode)" == "auto" ]]
+}
+
+# While a feature is active: its own stage-2 pick (none = unset), else the
+# planning mode pinned at activation, else brainstorming — or, for a feature
+# activated before 1.19.0, the live auto-planning-mode.
+feature_planning_mode() {
+  local v
+  v="$("$PROG" get planning-mode 2>/dev/null)" || v=""
+  case "$v" in
+    brainstorming|direct) echo "$v"; return 0 ;;
+  esac
+  v="$("$PROG" get feature-planning-mode 2>/dev/null)" || v=""
+  case "$v" in
+    brainstorming|direct|auto) echo "$v"; return 0 ;;
+  esac
+  if [[ -n "$(pinned_mode)" ]]; then
+    echo brainstorming
+  else
+    auto_planning_mode
+  fi
+}
+
+require_cycle() {
+  [[ -f "$(mi_progress_file 2>/dev/null)" ]] \
+    || mi_die "no active quest cycle — run /mi-run first ($1 mode is stored per cycle)"
+}
+
+# After a switch made while a feature with a pinned mode is active: the new
+# cycle mode starts with the next todo item. Silent between features, and for
+# a feature activated before 1.19.0, which follows the live switches.
+next_item_line() {
+  local a m
+  a="$(active_feature)"
+  [[ -n "$a" && "$a" != "null" ]] || return 0
+  m="$(pinned_mode)"
+  [[ -n "$m" ]] || return 0
+  echo "$(cycle_mode) mode is on from the next todo item; $a finishes in $m mode. Use /mi-abort-workflow to stop it now."
 }
 
 current_stage() {
@@ -102,24 +208,20 @@ case "$cmd" in
 
   switch)
     mode="${1:-status}"; planning="${2:-}"
-    [[ -f "$(mi_progress_file 2>/dev/null)" ]] \
-      || mi_die "no active quest cycle — run /mi-run first (auto mode is stored per cycle)"
+    require_cycle auto
     case "$mode" in
       on|off)
+        # Only the cycle switches are written, never the active feature: a
+        # feature keeps the mode pinned at its activation (next_item_line).
         if [[ "$mode" == "on" ]]; then
           case "$planning" in
             brainstorming|direct|auto) ;;
             *) mi_die "switch on: planning mode required — brainstorming, direct or auto" ;;
           esac
-          "$PROG" set-top auto-mode=true "auto-planning-mode=$planning" >/dev/null 2>&1 \
+          "$PROG" set-top auto-mode=true express-mode=false "auto-planning-mode=$planning" >/dev/null 2>&1 \
             || mi_die "could not write auto-mode"
         else
           "$PROG" set-top auto-mode=false >/dev/null 2>&1 || mi_die "could not write auto-mode"
-        fi
-        a="$(active_feature)"
-        if [[ -n "$a" && "$a" != "null" ]]; then
-          dp=auto; [[ "$mode" == "off" ]] && dp=prompt
-          "$PROG" set "diagram-prompt=$dp" >/dev/null 2>&1 || mi_info "warning: could not set diagram-prompt=$dp"
         fi
         if [[ "$mode" == "on" ]]; then
           ledger_row "/mi-auto" "auto-mode-switch" "auto-mode → on (planning mode: $planning)"
@@ -128,9 +230,10 @@ case "$cmd" in
           ledger_row "/mi-auto" "auto-mode-switch" "auto-mode → off"
           echo "auto mode OFF — prompts restored"
         fi
+        next_item_line
         ;;
       status)
-        if auto_is_on; then
+        if [[ "$(cycle_mode)" == "auto" ]]; then
           echo "auto mode: on (planning mode: $(auto_planning_mode))"
         else
           echo "auto mode: off"
@@ -140,16 +243,51 @@ case "$cmd" in
     esac
     ;;
 
-  planning-mode)
-    v=""
-    a="$(active_feature)"
-    if [[ -n "$a" && "$a" != "null" ]]; then
-      v="$("$PROG" get planning-mode 2>/dev/null)" || v=""
-    fi
-    case "$v" in
-      brainstorming|direct) echo "$v" ;;
-      *) auto_planning_mode ;;
+  express-switch)
+    usage="usage: /mi-express [on|off]"
+    [[ $# -le 1 ]] || { echo "$usage" >&2; exit 2; }
+    arg="${1:-}"
+    arg="${arg#"${arg%%[![:space:]]*}"}"
+    arg="${arg%"${arg##*[![:space:]]}"}"
+    case "$arg" in
+      on|off|"") ;;
+      *) echo "$usage" >&2; exit 2 ;;
     esac
+    require_cycle express
+    case "$arg" in
+      on)
+        "$PROG" set-top express-mode=true auto-mode=false >/dev/null 2>&1 \
+          || mi_die "could not write express-mode"
+        ledger_row "/mi-express" "express-mode-switch" "express-mode → on"
+        echo "express mode ON"
+        next_item_line
+        ;;
+      off)
+        "$PROG" set-top express-mode=false >/dev/null 2>&1 || mi_die "could not write express-mode"
+        ledger_row "/mi-express" "express-mode-switch" "express-mode → off"
+        echo "express mode OFF"
+        next_item_line
+        ;;
+      *)
+        if [[ "$(cycle_mode)" == "express" ]]; then
+          echo "express mode: on"
+        else
+          echo "express mode: off"
+        fi
+        a="$(active_feature)"
+        if [[ -n "$a" && "$a" != "null" ]]; then
+          echo "$a runs in $(feature_mode) mode"
+        fi
+        ;;
+    esac
+    ;;
+
+  planning-mode)
+    if has_active; then
+      feature_planning_mode
+    else
+      auto_planning_mode
+    fi
     ;;
 
   create-branch)
@@ -236,7 +374,7 @@ PYEOF
     ;;
 
   *)
-    echo "usage: auto.sh {is-on|answer|switch|planning-mode|create-branch|approve-guard} ..." >&2
+    echo "usage: auto.sh {is-on|answer|switch|express-switch|planning-mode|create-branch|approve-guard} ..." >&2
     exit 2
     ;;
 esac

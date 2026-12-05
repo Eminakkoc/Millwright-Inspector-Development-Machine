@@ -65,6 +65,18 @@ properties:
       stop, overrides it. Optional — missing means brainstorming (the 1.9.0
       behaviour). Read via `auto.sh planning-mode`.
 
+  express-mode:
+    type: boolean
+    description: >
+      Cycle-wide express switch (1.19.0), next to `auto-mode`. Optional —
+      missing means off. The cycle's mode comes from the two switches:
+      `auto-mode: true` → auto; otherwise `express-mode: true` → express;
+      otherwise default. Both true is reachable only by hand-editing (every
+      switch writes both keys in one `set-top`), and then auto wins. Written
+      by `auto.sh express-switch` (`/mi-express`); `auto.sh switch on` writes
+      it false. While a feature is active, mode checks read the feature's
+      pinned `active.feature-mode` instead.
+
   review-backend:
     type: string
     enum: [codex, claude]
@@ -415,6 +427,26 @@ properties:
               Set true when the auto-mode stage-5 review stop line has been
               printed for this feature, so it fires exactly once. Optional —
               missing means false; cleared by activate/reset by construction.
+          feature-mode:
+            type: string
+            enum: [default, auto, express]
+            description: >
+              The cycle's mode when this feature was activated (1.19.0), so a
+              mode switch made while it is active reaches only the next todo
+              item. Written by `progress.sh activate`; carried over by `reset`.
+              Every mode check made while the feature is active (`auto.sh
+              is-on`, `auto.sh planning-mode`) reads it. Optional — a feature
+              activated before 1.19.0 has none and follows the live
+              `auto-mode` switch (auto when true, else default).
+          feature-planning-mode:
+            type: string
+            enum: [brainstorming, direct, auto]
+            description: >
+              Copy of the cycle's `auto-planning-mode` taken at activation
+              (1.19.0), when it was set. `auto.sh planning-mode` reads it
+              while the feature is active, after the feature's own
+              `planning-mode` pick. Written by `activate`; carried over by
+              `reset`. Optional.
           worktree-path:
             type: string
             minLength: 1

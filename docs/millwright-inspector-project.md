@@ -550,6 +550,7 @@ queue: [notifications, audit-log]   # features still to run, in priority order
 completed: [onboarding]             # features finalized via mi-complete-workflow
 auto-mode: false                    # top-level — cycle-wide auto-mode switch (§7.3 /mi-auto)
 auto-planning-mode: brainstorming   # brainstorming | direct | auto (judge per feature); top-level — optional; stage-3 planning mode auto mode picks (asked at every switch-on)
+express-mode: false                 # top-level — optional; cycle-wide express switch (§7.2 /mi-express); never true together with auto-mode
 completed-branches: []              # top-level — feature branches finished via mi-complete-workflow, in order
 active:                             # null between workflows; populated while a feature runs
   feature: payments
@@ -572,6 +573,8 @@ active:                             # null between workflows; populated while a 
   history-baseline-version: 0       # optional — highest finalized history/v[N] index at stage-3 entry
   manual-test-state: none           # optional — none | running | complete | skipped
   manual-test-failure-policy: none  # optional — none | auto-seed | manual
+  feature-mode: default             # optional — default | auto | express; the cycle's mode pinned at activate, carried over by reset
+  feature-planning-mode: direct     # optional — copy of auto-planning-mode taken at activate (when set), carried over by reset
   clear-recommendations: []         # optional — clear-point ids already crossed (stage-2-to-3, stage-5-to-6)
   worktree-path: /Users/me/repo     # immutable after activate; state-mutating subcommands refuse on mismatch
   git-common-dir: /Users/me/repo/.git    # shared across worktrees of one repository
@@ -596,15 +599,32 @@ their fixtures are untouched.
 `auto.sh switch on` refuses without it, so `/mi-run --auto` and `/mi-auto on` ask when it
 was not named. At the stage-2 blueprint stop, the inspector can reply `brainstorming` or
 `direct` to set the feature's own `active.planning-mode`, which wins. `auto.sh
-planning-mode` resolves the value stage 3 uses: the feature's pick, then
-`auto-planning-mode`, then `brainstorming` (a pre-1.14.0 cycle with no stored choice).
+planning-mode` resolves the value stage 3 uses: the feature's pick, then the
+`feature-planning-mode` pinned at activation, then `brainstorming` (between features:
+`auto-planning-mode`, then `brainstorming` for a pre-1.14.0 cycle with no stored choice).
+
+**Modes: default, auto, express** *(1.19.0)*. A cycle runs in exactly one mode, derived
+from two top-level switches: `auto-mode: true` → auto; otherwise `express-mode: true` →
+express; otherwise default (both true is reachable only by hand-editing, and auto wins).
+Every switch writes both affected keys in one `set-top`: `/mi-auto on` writes
+`auto-mode=true express-mode=false`, `/mi-express on` writes `express-mode=true
+auto-mode=false`, and each `off` writes only its own key. `progress.sh activate` pins the
+cycle's mode on the feature as `active.feature-mode` (and copies `auto-planning-mode` as
+`active.feature-planning-mode` when set); `reset` carries both over and seeds
+`diagram-prompt` from the carried mode. Every mode check made while a feature is active —
+`auto.sh is-on`, `auto.sh planning-mode` — reads the pinned copy; the cycle switches are
+read only between features. So a switch made mid-feature, in any direction, takes effect
+from the next todo item: it writes only the cycle switches (never `diagram-prompt`) and
+prints `<mode> mode is on from the next todo item; <feature> finishes in <its mode> mode.
+Use /mi-abort-workflow to stop it now.` An `active` block written before 1.19.0 has no
+`feature-mode` and follows the live `auto-mode` switch until the next activation.
 
 **Two-step activation lifecycle:**
 
 | Trigger | Effect on `active` |
 | --- | --- |
 | `/mi-run` (stage 1) | `active = null`; `queue` populated. |
-| `/mi-apply-impact` → `progress.sh activate` (stage 2) | Pops `queue[0]` into a fresh `active` block (current-stage=2). Fails fast if `active` is already non-null. |
+| `/mi-apply-impact` → `progress.sh activate` (stage 2) | Pops `queue[0]` into a fresh `active` block (current-stage=2) and pins the cycle's mode as `feature-mode` (1.19.0). Fails fast if `active` is already non-null. |
 | Stages 2–8 | Mutates `active.*` fields in place via `progress.sh set`, `advance`, and `advance-to`. |
 | `mi-complete-workflow` → `progress.sh finish` (stage 8) | Appends `active.feature` to `completed`; sets `active = null`. |
 
@@ -1179,12 +1199,23 @@ mode on right after `init` (`auto.sh switch on <planning-mode>`, §7.3, `/mi-aut
 
 **`/mi-auto [on [brainstorming|direct] | off]`** *(v1.9.0)* — inspector, any time during a cycle (works between
 features too). Thin wrapper over `auto.sh switch`. `on` asks for the stage-3 planning mode
-unless it is named (1.14.0), turns on the cycle-wide auto-mode switch and prints
-`auto mode ON (planning mode: <mode>) — remaining questions this cycle will be
-answered automatically`; if a prompt is already waiting, the inspector still answers
-that one — auto mode takes over from the next. `off` restores normal prompting. No
-argument prints the current state. See §3.5 for the underlying `auto-mode` field and
-the [README's Auto mode section](../README.md#auto-mode) for the full behavior.
+unless it is named (1.14.0), turns on the cycle-wide auto-mode switch (and turns express
+off) and prints `auto mode ON (planning mode: <mode>) — remaining questions this cycle
+will be answered automatically`. `off` restores normal prompting. A switch takes effect
+from the next todo item (1.19.0): a feature already active keeps the mode it started in,
+and the switch adds the `… mode is on from the next todo item; …` line; a prompt already
+waiting still needs the inspector's answer. No argument prints the current state. See
+§3.5 for the underlying `auto-mode` field and the
+[README's Auto mode section](../README.md#auto-mode) for the full behavior.
+
+**`/mi-express [on | off]`** *(1.19.0)* — inspector, any time during a cycle (works
+between features too). Thin wrapper over `auto.sh express-switch`. The argument, trimmed,
+must be exactly `on`, `off` or empty; anything else prints `usage: /mi-express [on|off]`
+and changes nothing. `on` turns on the cycle-wide `express-mode` switch and turns auto
+off, printing `express mode ON`; `off` prints `express mode OFF` and leaves default mode.
+Each successful switch logs an `express-mode-switch` ledger row. No argument prints
+`express mode: on|off` and, while a feature is active, `<feature> runs in <mode> mode`.
+Takes effect from the next todo item, exactly like `/mi-auto` (§3.5 "Modes").
 
 ### 7.3 Per-feature launcher commands
 
@@ -2002,7 +2033,7 @@ refit for per-batch use in v1.5; rendered by the sub-agents at review-call time,
 | `info-bar.sh` | Pull-only Claude Code `statusLine` renderer (not a hook). Reads stdin JSON, prints one line, exits 0; ≤ 100 ms hot-path target. |
 | `stop-summary.sh` | (1.15.0) `stop-summary.sh blueprint\|review` — the one `**Summary:**` sentence of numbers that ends the stage-2 blueprint stop and the stage-5 review stop, in both modes (§6.2). `blueprint`: the feature's place in the queue, `review-history.md`'s `last-review-items` / `last-review-fixed`, the inline `REVIEW-FINDING` blocks not declined at the scope gate (by severity), the declined count, and `skills.sh suggestions` rows still `requested: no`. `review`: commits in `base-commit..HEAD`, `manual-test-results.md` counts when it belongs to this activation (else "skipped" or "no manual test run yet"), `inspector-review.md` findings open by `source:` and fixed or won't-fix, `deferred-questions.md` answered / open, and on the feature-test entry `deferred-tests.sh unresolved`. Prints nothing with no active feature, or for `blueprint` on the feature-test entry. Read-only; exits 0 whatever it reads, so a missing file only drops its clause. |
 | `ledger.sh` | Manage `context-ledger.md`. Subcommands: `init`, `append`. Append failures warn but never block. |
-| `auto.sh` | (v1.9.0) Auto-mode helper — the one tested home for the on/off check, the auto-answer audit trail, the `/mi-auto` switch, stacked-branch creation, and the stage-6 approve guard. Subcommands: `is-on` (reads `progress.sh get-top auto-mode`; no cycle / missing / unreadable = off), `answer "<prompt>" "<answer>" [--cmd <cmd>]` (prints `auto: <prompt> → <answer>`; appends an `auto-answer` ledger row; a ledger failure only warns), `switch on <brainstorming\|direct>\|off\|status` (`/mi-auto`'s backend; `on` requires the planning mode and stores it as `auto-planning-mode`; also sets `diagram-prompt` when a feature is active), `planning-mode` (prints the stage-3 planning mode auto mode uses: the feature's own `planning-mode` when set, else `auto-planning-mode`, else `brainstorming`), `create-branch <slug> <config.md>` (refuses on a dirty tracked tree, excluding the data root, exit 3; else creates `feat/<slug>` or the next free `-2`, `-3`, … suffix, switches to it, and rewrites `config.md`'s `## GIT BRANCH` section), `approve-guard <feature>` (exit 0 only when every `inspector-review.md` finding is `scope: fix\|re-implement` and `status: fixed` and no deferred question is still open; else exit 1 and name the offending `IR-NNN`s and open `DQ-NNN`s). |
+| `auto.sh` | (v1.9.0) Auto-mode helper — the one tested home for the on/off check, the auto-answer audit trail, the `/mi-auto` switch, stacked-branch creation, and the stage-6 approve guard. Subcommands: `is-on` (1.19.0: exit 0 when the mode in force is auto — the active feature's pinned `feature-mode`, or for a pre-1.19.0 record the live `auto-mode`; between features the cycle's mode; no cycle / missing / unreadable = off), `answer "<prompt>" "<answer>" [--cmd <cmd>]` (prints `auto: <prompt> → <answer>`; appends an `auto-answer` ledger row; a ledger failure only warns), `switch on <brainstorming\|direct\|auto>\|off\|status` (`/mi-auto`'s backend; `on` requires the planning mode, stores it as `auto-planning-mode` and writes `express-mode=false`; `status` reports the cycle's auto switch alone; writes only top-level switches, and while a feature with a pinned mode is active adds the next-todo-item line), `express-switch [on\|off]` (1.19.0, `/mi-express`'s backend; the trimmed argument must be exactly `on`, `off` or empty, else it prints `usage: /mi-express [on\|off]` and exits 2; `on` writes `express-mode=true auto-mode=false`, `off` writes `express-mode=false`; logs an `express-mode-switch` ledger row after the write succeeds; empty prints the express state and, while a feature is active, its mode), `planning-mode` (prints the stage-3 planning mode auto mode uses: while a feature is active, its own `planning-mode` when set, else `feature-planning-mode`, else `brainstorming` — a pre-1.19.0 record falls back to `auto-planning-mode`; between features, `auto-planning-mode`, else `brainstorming`), `create-branch <slug> <config.md>` (refuses on a dirty tracked tree, excluding the data root, exit 3; else creates `feat/<slug>` or the next free `-2`, `-3`, … suffix, switches to it, and rewrites `config.md`'s `## GIT BRANCH` section), `approve-guard <feature>` (exit 0 only when every `inspector-review.md` finding is `scope: fix\|re-implement` and `status: fixed` and no deferred question is still open; else exit 1 and name the offending `IR-NNN`s and open `DQ-NNN`s). |
 | `pr-review.sh` | Drive `/mi-analyze-review`. Subcommands: `parse-url`, `new-session`, `fetch`, `canonicalize`, `count-marked`, `find-awaiting`, `list-actionable`, `normalize`, `set-status`, `post-reply`, `report-status`. |
 | `blueprint-review.sh` | Drive the three `/mi-blueprint-review*` commands (v1.2.0+; v1.5 refit; see §7.9). Subcommands: `resolve-reviewer` (v1.8.0; agent name → absolute path of its CLI wrapper, after checking the CLI works), `enumerate` (deterministic byte-offset computation from reviewer-supplied `{id, anchor_line, occurrence_index}`), `parse-findings` (extract `<!-- REVIEW-FINDING -->` blocks as JSON), `alloc-final-id` (lifetime-monotonic F-NNN allocator backed by `last-finding-id` frontmatter), `diff-drift` (heads-up diff against `summary.md` / `todo-list.md` after stage-2 review), `build-summary` (v1.5; deterministic ≤ 1500-token `review-history.md` summary for reviewer-session openers; truncation invariant protects every unresolved reportable severity — blocker/critical/high/medium — plus current-item-tied resolved findings, and drops oldest legacy low-severity unresolved first), `persist-findings` (v1.5; append new + flip earlier entries to resolved/dropped/deferred + recompute frontmatter counters; 1.15.0 `--items N --fixed N` records the run's reviewed-item and fixed-finding counts as `last-review-items` / `last-review-fixed`), `size-stat` (v1.6.10; `<body-lines> <items> <bytes>` with frontmatter and REVIEW-FINDING blocks excluded, for the Phase A → G growth report), `ledger … meta` (v1.6.10; run-scoped key/value so the size baseline survives across fresh Bash subshells). |
 | `codex-review.sh` | (v1.8.0; see §7.9 "Reviewer transport") Headless codex transport for the reviewer sub-agents. `open --effort R` starts a read-only `codex exec` session; `reply --thread ID --effort R` resumes it; `check` verifies the CLI. Prompt on stdin; prints `{"threadId", "content"}`; exit 3 = session not found. |
