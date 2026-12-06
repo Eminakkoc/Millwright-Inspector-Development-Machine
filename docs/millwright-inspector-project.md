@@ -566,7 +566,7 @@ active:                             # null between workflows; populated while a 
   review-mode-suggestion: none      # brainstorming | direct | none — computed at stage 5 from finding scopes
   diagram-prompt: prompt            # prompt | auto — ask before each diagram event, or skip the prompt
   diagram-rendering: never          # never (.puml only) | on-request (.svg/.png on explicit ask)
-  implementation-diagrams-skipped: false  # true if the inspector answered 'n' to the stage-4 diagram prompt
+  implementation-diagrams-skipped: false  # true if the inspector answered 'n' to the stage-4 diagram prompt, or express mode skipped the rendering
   implementation-completed: true
   inspector-review-completed: false
   drift-check-completed: true       # optional — true once the stage-4 drift prompt has been answered
@@ -643,7 +643,11 @@ blueprint approval at the `/mi-apply-impact` hand-off is answered by invoking `/
 a `## GIT BRANCH` section with two or more candidates keeps its first; the Approve Step 1.5
 catalog questions are answered `none` (suggestions) and `continue` (a failed journal
 install). `auto.sh planning-mode` prints `direct` in express, ahead of any per-feature pick,
-so stage 3 never runs brainstorming. A failed precondition (for example `auto.sh
+so stage 3 never runs brainstorming. Express draws no diagrams: `/mi-apply-impact` skips
+Step C of `docs/blueprint-regeneration.md` and records `blueprint diagrams → skip`
+(`diagram-prompt` stays `prompt`); stage 4 writes only `implementation/change-summary.md`
+and sets `implementation-diagrams-skipped=true`; Review-Resume Step 2.5 answers `n` to
+`refresh diagrams`, `generate skipped diagrams` and `diagrams missing`. A failed precondition (for example `auto.sh
 create-branch` exiting 3 on a dirty tree) still halts; it is not an express pause point.
 Clear gates follow the plugin's `auto_clear` setting as in auto mode, and `auto.sh
 express-switch on` prints a note saying so. `auto.sh switch status` reports the auto switch
@@ -1311,7 +1315,8 @@ by the Resume Handler (Step 5) and the Review-Resume Handler (Step 2.5, on a `y`
 Thin wrapper that dispatches on `--target` (default `implementation`) and branches on the
 `(diagram-prompt, implementation-diagrams-skipped)` state; `--force`/`--generate` bypasses
 the skip-recovery prompt. For `--target=implementation` it runs the body of
-`mi-generate-implementation-diagrams`.
+`mi-generate-implementation-diagrams`. *(1.19.0)* In express mode it shows neither prompt
+and runs only the generator's change-summary-only path.
 
 **`/mi-generate-implementation-diagrams`** *(internal)* — the engine behind
 `/mi-draw-diagrams`. Ensures `change-summary.md` is fresh via
@@ -1320,7 +1325,11 @@ the skip-recovery prompt. For `--target=implementation` it runs the body of
 `base-commit..HEAD` (use-case + 2–3 sequence + optional one structural diagram) with the
 blue/green existing-vs-new convention. Delegates to the `implementation-analyst` sub-agent.
 Writes `implementation/diagrams/README.md` with `stage: implementation` (intentionally not
-`requirements-id`).
+`requirements-id`). *(1.19.0)* In express mode (Step 1.6) it writes only
+`change-summary.md` — the sub-agent does Phase 1 alone, no `implementation/diagrams/` folder
+is created — then records `implementation-diagrams-skipped=true` and prints
+"Change summary written; implementation diagrams skipped (express mode)." A feature-test
+entry's complete-feature pass takes the same path in express.
 
 **`/mi-review`** *(auto)* — stage 6 launcher. Auto-fired by the Inspector Handler when
 findings exist. Step 1.5 (after preconditions): `stage-5-to-6` clear-point gate — first
