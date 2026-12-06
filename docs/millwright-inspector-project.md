@@ -649,6 +649,28 @@ Clear gates follow the plugin's `auto_clear` setting as in auto mode, and `auto.
 express-switch on` prints a note saying so. `auto.sh switch status` reports the auto switch
 alone.
 
+**Express pause points** *(1.19.0)*. Express mode stops for the inspector at exactly three
+points, and answers every other stop auto mode keeps:
+
+1. **Scope-expanding blueprint-review findings** — the `/mi-blueprint-review` Phase E
+   scope-expansion gate, unchanged from auto mode. Phase E has no mode branch, so it stops
+   in every mode.
+2. **Open questions from implementation** — `/mi-plan-implementation` Step 4b follows
+   `templates/auto-mode-chain-rules.md` because `auto.sh is-on` succeeds (rules 1–4 and 6;
+   direct mode has no finishing step). A question that would block is recorded with its
+   assumption (`deferred-questions.sh add`) and implementation carries on; at the end the
+   open `DQ-NNN` questions and the end-of-session report's open points are walked through
+   once. Rule 4 presents each item in the seven parts of `templates/walkthrough-format.md`
+   only when `progress.sh get feature-mode` prints exactly `express`; for `default`,
+   `auto` or `null` (a feature activated before 1.19.0) rule 4 is unchanged.
+3. **Findings still open after the review session.**
+
+Each pause shows its items one per reply in the seven-part layout of
+`templates/walkthrough-format.md` and keeps its own opening reply, closing question and
+answer handling. The pauses read that file directly; none depends on a prompt hook. Two
+halts remain that are not pause points: a failed precondition (for example `auto.sh
+create-branch` exiting 3 on a dirty tree), and the clear gates while `auto_clear` is off.
+
 **Two-step activation lifecycle:**
 
 | Trigger | Effect on `active` |
@@ -1279,7 +1301,8 @@ brainstorming chain's design Q&A. Typing it counts as design approval; the chain
 writes the spec, writes the plan without waiting for an inspector review, implements
 with sub-agents, and follows `templates/auto-mode-chain-rules.md` (deferred questions
 instead of stopping, stay on the current branch, walk any open points one at a time at
-chain end, then `progress.sh set chain-finished=true` and `/mi-continue`). Works whether
+chain end — in express mode each in the seven parts of `templates/walkthrough-format.md`
+— then `progress.sh set chain-finished=true` and `/mi-continue`). Works whether
 auto mode is on or off — the Step 4a primer references the same rules file when auto
 mode is on, so the two never drift.
 
@@ -1764,9 +1787,10 @@ The contract that follows from it:
   escalating their severity, or proposing an equivalent mechanism under another name.
 - **Phase E walks the inspector through them, one finding per reply (1.15.0).** The first
   reply gives the count and the run's growth stat (from the Phase A `size-stat` baseline
-  stored in the ledger), then each finding in turn: title, plain explanation, one-sentence
-  summary, an example, the impact a person would notice, the suggested fix and a
-  before/after of the `requirements.md` change. The inspector answers each with `apply`,
+  stored in the ledger), then each finding in turn in the seven parts of
+  `templates/walkthrough-format.md` (1.19.0; the layout express mode's pauses share): title, plain
+  explanation, one-sentence summary, an example, the impact a person would notice, the
+  suggested fix and a before/after of the `requirements.md` change. The inspector answers each with `apply`,
   `decline` (default; also `next`) or `keep`, or `apply rest` / `decline rest` for all the
   ones left; anything else is answered and the same finding asked again. Only approved
   fixes are applied. Non-interactive runs apply nothing and record `still-present`: silence is
@@ -2050,6 +2074,13 @@ refit for per-batch use in v1.5; rendered by the sub-agents at review-call time,
 `blueprint-reviewer-prompt-batch.md.tmpl` (per-batch review — replaces the v1.2.x
 `blueprint-reviewer-prompt-item.md.tmpl`),
 `blueprint-reviewer-prompt-enumerate.md.tmpl` (orchestrator Phase B item enumeration).
+
+`walkthrough-format.md` *(1.19.0)* — the seven-part layout of one walkthrough item
+(Title, Explanation, Summary, Example, Impact, Suggested fix, Suggested fix example) and
+what each part holds for a review finding and for a deferred question. Read as a plain
+file by `/mi-blueprint-review` Phase E in every mode and by rule 4 of
+`auto-mode-chain-rules.md` in express mode. Layout only: each pause keeps its own opening
+reply, closing question and answer handling.
 
 ### 8.5 Scripts (`scripts/`)
 

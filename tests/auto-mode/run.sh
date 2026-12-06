@@ -1675,6 +1675,10 @@ chunk = s[a:b] if a >= 0 and b > a else ''
 sys.exit(0 if chunk and not any(w in chunk for w in ('auto.sh', 'feature-mode', 'express', 'Express')) else 1)
 PYEOF
 then ok "$t"; else ng "$t" "Phase E gained a mode branch"; fi
+assert_contains "project doc names the express pause points" docs/millwright-inspector-project.md \
+  '**Express pause points** *(1.19.0)*. Express mode stops for the inspector at exactly three'
+assert_contains "README names where express stops" README.md \
+  '**Where express stops.** Express waits for you at exactly three points'
 
 # PAU-002: rule 4's express-only line
 t="chain rules: rule 4 reads the shared file only when feature-mode prints exactly express"
