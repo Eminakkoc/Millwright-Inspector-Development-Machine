@@ -20,7 +20,7 @@ Because stage 3 has several non-trivial side effects (todos → IMPLEMENTING, `b
 
 ## Preconditions
 
-- Stage 2 is complete: `blueprints/current/requirements.md`, `config.md`, and `diagrams/` exist.
+- Stage 2 is complete: `blueprints/current/requirements.md` and `config.md` exist, and so does `diagrams/` unless `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express` (express mode draws no blueprint diagrams).
 - `config.md`'s `## GIT BRANCH` section declares the primary feature branch (see Step 2 below — if empty, this command prompts before advancing).
 - The inspector has reviewed the blueprint and typed `/mi-continue` (which auto-fires this command via the Approve Handler), or has typed the command manually for recovery.
 

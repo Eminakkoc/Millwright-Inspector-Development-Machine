@@ -1878,6 +1878,133 @@ want="x
 - gamma — zero-commit finished feature; omitted from the union range."
 [[ -n "$loop" && "$out" == "$want" ]] && ok "$t" || ng "$t" "loop=[$loop] out=[$out]"
 
+# ---- Express mode diagram-free blueprint (1.19.0, DFB-001..004) ----------------
+B="$REPO_ROOT/scripts/blueprints.sh"
+DFB_REQ="33333333-3333-4333-8333-333333333333"
+
+# dfb_bp <sb> <diagrams> [noprimer|nocore] — write alpha's blueprints/current/.
+# <diagrams>: none (no diagrams/), empty (the ensure-current scaffold),
+# mismatch (README naming another requirements-id, plus a use-case .puml),
+# full (README matching requirements.md, plus a use-case .puml).
+# noprimer: no primer.md. nocore: no requirements.md, config.md or primer.md.
+dfb_bp() {
+  local c="$1/millwright-inspector/workflow-stream/alpha/blueprints/current"
+  mkdir -p "$c"
+  if [[ "${3:-}" != nocore ]]; then
+    cat > "$c/requirements.md" <<EOF
+---
+id: $DFB_REQ
+todo-list-id: $UUID1
+todo-item-ids: [ALP-001]
+commits: []
+---
+
+# Requirements — alpha
+
+## Goals (this cycle)
+
+- **ALP-001** — Demo goal
+  - Acceptance criteria: it works.
+  - **Shipped-code impact:** none.
+  - _In plain terms:_ it works.
+
+## Non-goals (out of scope)
+
+- Nothing else.
+EOF
+    printf -- '---\nid: 55555555-5555-4555-8555-555555555555\nrequirements-id: %s\n---\n\n## GIT BRANCH\n\nfeat/alpha\n' \
+      "$DFB_REQ" > "$c/config.md"
+    if [[ "${3:-}" != noprimer ]]; then
+      printf -- '---\nid: 66666666-6666-4666-8666-666666666666\nrequirements-id: %s\nfeature: alpha\n---\n\n# Primer — alpha\n\n## Active scope\n\n- ALP-001\n' \
+        "$DFB_REQ" > "$c/primer.md"
+    fi
+  fi
+  case "$2" in
+    none) ;;
+    empty) mkdir -p "$c/diagrams" ;;
+    mismatch|full)
+      mkdir -p "$c/diagrams"
+      local rid="$DFB_REQ"
+      [[ "$2" == mismatch ]] && rid="77777777-7777-4777-8777-777777777777"
+      printf -- '---\nrequirements-id: %s\n---\n\n# Diagrams\n\n- `use-case-demo.puml` — who uses it.\n' "$rid" \
+        > "$c/diagrams/README.md"
+      printf '@startuml\nactor A\n@enduml\n' > "$c/diagrams/use-case-demo.puml"
+      ;;
+  esac
+}
+
+# dfb_sb <express|default|auto|absent|unreadable>: a sandbox for that feature-mode.
+# absent: an express-mode feature whose record lost its pinned feature-mode (an
+# old record) — the live express switch must not count. unreadable: no active
+# feature, so `progress.sh get` dies.
+dfb_sb() {
+  local sb
+  case "$1" in
+    absent) sb="$(mode_sb express)"; strip_pins "$sb" ;;
+    unreadable) sb="$(make_sandbox)"; run_in "$sb" "$A" express-switch on >/dev/null 2>&1 ;;
+    *) sb="$(mode_sb "$1")" ;;
+  esac
+  printf '%s' "$sb"
+}
+
+# DFB-001
+t="check-current: express ignores diagrams/; other modes keep today's exit codes; nothing new printed"
+got=""; noise=""
+for m in express default auto absent unreadable; do
+  for d in none empty mismatch full; do
+    sb="$(dfb_sb "$m")"; SANDBOXES+=("$sb")
+    dfb_bp "$sb" "$d"
+    for flag in "" --require-primer; do
+      # shellcheck disable=SC2086
+      out="$(run_in "$sb" env -u CLAUDE_PLUGIN_ROOT "$B" check-current $flag alpha 2>&1)"; rc=$?
+      got+="$m/$d${flag:+/p}=$rc "
+      [[ -n "$out" ]] && noise+="$m/$d${flag:+/p}:[$out] "
+    done
+  done
+done
+want=""
+for m in express default auto absent unreadable; do
+  for d in none empty mismatch full; do
+    if [[ "$m" == express || "$d" == full ]]; then r=0; else r=2; fi
+    want+="$m/$d=$r $m/$d/p=$r "
+  done
+done
+[[ "$got" == "$want" && -z "$noise" ]] && ok "$t" || ng "$t" "got $got | noise $noise"
+
+t="check-current (express): an empty blueprint still exits 1, leftover diagram files still exit 2"
+got=""
+for d in none empty full; do
+  sb="$(dfb_sb express)"; SANDBOXES+=("$sb")
+  dfb_bp "$sb" "$d" nocore
+  for flag in "" --require-primer; do
+    # shellcheck disable=SC2086
+    run_in "$sb" env -u CLAUDE_PLUGIN_ROOT "$B" check-current $flag alpha >/dev/null 2>&1; got+="$d${flag:+/p}=$? "
+  done
+done
+[[ "$got" == "none=1 none/p=1 empty=1 empty/p=1 full=2 full/p=2 " ]] && ok "$t" || ng "$t" "got $got"
+
+t="check-current (express): a missing primer still exits 2 under --require-primer, 0 without it"
+sb="$(dfb_sb express)"; SANDBOXES+=("$sb")
+dfb_bp "$sb" empty noprimer
+run_in "$sb" env -u CLAUDE_PLUGIN_ROOT "$B" check-current alpha >/dev/null 2>&1; a=$?
+run_in "$sb" env -u CLAUDE_PLUGIN_ROOT "$B" check-current --require-primer alpha >/dev/null 2>&1; b=$?
+[[ "$a|$b" == "0|2" ]] && ok "$t" || ng "$t" "got $a|$b"
+
+t="check-current (express): an invalid requirements.md or a missing config.md still exits 2"
+sb="$(dfb_sb express)"; SANDBOXES+=("$sb")
+dfb_bp "$sb" empty
+c="$sb/millwright-inspector/workflow-stream/alpha/blueprints/current"
+rm "$c/config.md"
+run_in "$sb" env -u CLAUDE_PLUGIN_ROOT "$B" check-current alpha >/dev/null 2>&1; a=$?
+dfb_bp "$sb" empty
+printf -- '---\nid: not-a-uuid\n---\n\n# Requirements\n' > "$c/requirements.md"
+run_in "$sb" env -u CLAUDE_PLUGIN_ROOT "$B" check-current alpha >/dev/null 2>&1; b=$?
+[[ "$a|$b" == "2|2" ]] && ok "$t" || ng "$t" "got $a|$b"
+
+assert_contains "mi-plan-implementation precondition: diagrams/ required only outside express" \
+  commands/mi-plan-implementation.md \
+  '- Stage 2 is complete: `blueprints/current/requirements.md` and `config.md` exist, and so does `diagrams/` unless `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express` (express mode draws no blueprint diagrams).'
+
 # ---- end of tests --------------------------------------------------------------
 echo
 echo "auto-mode: $pass passed, $fail failed"

@@ -81,6 +81,12 @@
 #                                                # required here; the spec calls them conditional.
 #                                                # The inspector verifies flow coverage at the
 #                                                # stage-2 review gate.
+#                                                # Express mode: when the ACTIVE feature's
+#                                                # `progress.sh get feature-mode` prints
+#                                                # `express`, the diagram check is skipped
+#                                                # (diagrams/ absent, empty or not, is not
+#                                                # validated). Exit 1 keeps its meaning. A
+#                                                # failed or non-express read changes nothing.
 #   blueprints.sh branch-status <feature>        # Inspect config.md's ## GIT BRANCH section.
 #                                                # Prints one of:
 #                                                #   set    — exactly one non-trunk branch
@@ -456,11 +462,23 @@ PYEOF
     fi
     feature="${1:?feature required}"
     current="$(mi_blueprints_current "$feature")"
-    mi_py - "$current" "$require_primer" "$MI_PLUGIN_ROOT" <<'PYEOF'
+    # Express mode draws no blueprint diagrams, so an express feature's
+    # blueprint is complete without them. The read is the ACTIVE feature's
+    # pinned mode (every caller passes the active feature) and is best effort:
+    # no quest cycle, no active feature or an old record without the key
+    # (prints `null`) all count as "not express", and a failed read neither
+    # aborts this script nor prints anything.
+    feature_mode="$("$MI_PLUGIN_ROOT/scripts/progress.sh" get feature-mode 2>/dev/null)" || feature_mode=""
+    express=0
+    if [[ "$feature_mode" == "express" ]]; then
+      express=1
+    fi
+    mi_py - "$current" "$require_primer" "$MI_PLUGIN_ROOT" "$express" <<'PYEOF'
 import os, re, glob, subprocess, sys, yaml
 
 current, require_primer_str, plugin_root = sys.argv[1], sys.argv[2], sys.argv[3]
 require_primer = require_primer_str == "1"
+express = sys.argv[4] == "1"
 
 def fm_field(path, field):
     if not os.path.isfile(path):
@@ -547,13 +565,15 @@ req_id = fm_field(req, "id") if req_present else None
 req_complete = req_present and validates(req, "requirements") and has_non_placeholder_body(req)
 cfg_complete = cfg_present and validates(cfg, "config") and has_non_placeholder_body(cfg)
 
+# Express mode skips the diagram check entirely: diagrams/ may be absent,
+# scaffold-only or hold files, and none of it is validated.
 drmd_complete = False
-if drmd_present and req_id:
+if not express and drmd_present and req_id:
     if validates(diagrams_rmd, "diagrams-readme-blueprint"):
         if fm_field(diagrams_rmd, "requirements-id") == req_id:
             drmd_complete = True
 
-diagrams_complete = ddir_present and drmd_complete and len(use_cases) >= 1
+diagrams_complete = express or (ddir_present and drmd_complete and len(use_cases) >= 1)
 
 core_complete = req_complete and cfg_complete and diagrams_complete
 
