@@ -838,7 +838,7 @@ The confirmed names join the install list; the rest are declined. Rows with `req
 "$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "catalog install failed" "continue" --cmd /mi-continue
 ```
 
-The skill counts as failed (it stays in `config.md` for the next `/mi-continue`), and this step's summary names it: `<name> (requested in your journal) failed to install: <error>`. Check `feature-mode`, never `auto.sh is-on` — auto mode still asks.
+The skill counts as failed, as on an inspector's `continue`: Step 4 deletes it from `config.md`, so the next `/mi-continue` does not retry it, and this step's summary names it: `<name> (requested in your journal) failed to install: <error>`. Check `feature-mode`, never `auto.sh is-on` — auto mode still asks.
 
 `retry` → run it again. `continue` → it counts as failed. `stop` → it counts as failed, the names not yet attempted are left alone, and Step 4 gets `--stop`. A failed `requested=no` install is reported by name and counts as failed. If `catalog` is not on PATH, every install fails with that message.
 
