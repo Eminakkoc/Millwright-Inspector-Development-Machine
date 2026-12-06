@@ -398,15 +398,7 @@ requirements.md this run: <lines_before> → <lines_after> lines (<+N>), <items_
 Applying all <N> would add roughly <M> more lines of scope.
 ```
 
-The growth line comes from the Phase A baseline (`ledger meta … get size_baseline`) versus the current `size-stat`. Then give the finding these seven parts, in this order, in plain language:
-
-- **Title** — `<F-NNN> [<severity>, <target>]` and a short name for the mechanism it would add.
-- **Explanation** — two or three simple sentences: what the finding says is missing, and what its fix would add. When it mentions another item, a file or a term the inspector may not have in mind, add a few-word gloss in parentheses right after it, e.g. `PAY-003 (refund webhook)`.
-- **Summary** — one sentence.
-- **Example** — one concrete case, from this feature or from everyday use, where the missing mechanism would matter.
-- **Impact** — one or two lines, non-technical: the part of the product a person would notice changing, and how. When nothing a user sees changes, say so.
-- **Suggested fix** — at most two sentences: the finding's `suggested-fix`, said plainly.
-- **Suggested fix example** — the change to `requirements.md`, small enough to take in at a glance: the item's text before and after, a few lines each.
+The growth line comes from the Phase A baseline (`ledger meta … get size_baseline`) versus the current `size-stat`. Then read `"$CLAUDE_PLUGIN_ROOT/templates/walkthrough-format.md"` and give the finding its seven parts — Title, Explanation, Summary, Example, Impact, Suggested fix, Suggested fix example — in that order and plain language, by that file's rules and its row for a scope-expanding blueprint-review finding.
 
 End the reply with this finding's question, and wait:
 

@@ -23,7 +23,11 @@ root; `<feature>` is the active feature.
    DONE_WITH_CONCERNS report you resolved) do not count.
 
 4. **Walk through issues one item per reply.** Present one issue, wait for the
-   inspector's answer, then the next. For a deferred question record the answer:
+   inspector's answer, then the next. Only when
+   `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints exactly `express`,
+   read `"$CLAUDE_PLUGIN_ROOT/templates/walkthrough-format.md"` and present each issue in
+   its seven parts; any other output (`default`, `auto`, `null`, nothing, an error) leaves
+   this rule as written. For a deferred question record the answer:
 
    ```bash
    "$CLAUDE_PLUGIN_ROOT/scripts/deferred-questions.sh" answer <feature> <DQ-NNN> "<answer>" [--needs-finding]

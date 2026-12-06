@@ -1635,6 +1635,74 @@ run_in "$sb" "$P" set-top auto-mode=true express-mode=false >/dev/null 2>&1
 b="$(bar "$sb")"
 [[ "$a|$b" == "$ALPHA_LINE|$ALPHA_LINE AUTO" ]] && ok "$t" || ng "$t" "got [$a|$b]"
 
+# ---- Express mode pause points (1.19.0, PAU-001..003) ---------------------------
+WF=templates/walkthrough-format.md
+
+# PAU-003: the shared format file
+t="walkthrough format: the seven parts, in order"
+if in_order "$WF" '1. **Title**' '2. **Explanation**' '3. **Summary**' '4. **Example**' \
+     '5. **Impact**' '6. **Suggested fix**' '7. **Suggested fix example**'; then ok "$t"
+else ng "$t" "parts missing or out of order"; fi
+for needle in '`<ID> [<severity>, <target>]`' 'two or three simple sentences' \
+  'three words at most' '**Summary** — one sentence.' 'one or two lines, non-technical' \
+  'at most two sentences' 'before and after, a few lines each' 'Present items one per reply' \
+  'the answer the millwright recommends' 'what the code does under the assumption in use' \
+  "the finding's \`suggested-fix\`"; do
+  assert_contains "walkthrough format keeps: $needle" "$WF" "$needle"
+done
+t="walkthrough format holds the item layout only, no pause's question or answer handling"
+if ! grep -qF -e 'apply, decline or keep' -e 'deferred-questions.sh' -e 'auto: open point' "$REPO_ROOT/$WF"; then ok "$t"
+else ng "$t" "a pause's question or answer handling moved into $WF"; fi
+
+t="Phase E reads the shared file between its opening reply and its question"
+if in_order commands/mi-blueprint-review.md 'Applying all <N> would add roughly' \
+     '"$CLAUDE_PLUGIN_ROOT/templates/walkthrough-format.md"' '<F-NNN> — reply apply, decline or keep.' \
+     '(apply rest / decline rest'; then ok "$t"
+else ng "$t" "read missing or out of place"; fi
+t="Phase E no longer inlines the seven-part list"
+if ! grep -qF -e '- **Suggested fix example** —' -e '- **Impact** —' "$REPO_ROOT/commands/mi-blueprint-review.md"; then ok "$t"
+else ng "$t" "inline list still in commands/mi-blueprint-review.md"; fi
+assert_contains "scriptorium keeps its own seven-part list" commands/mi-scriptorium.md '7. **Suggested fix example**'
+
+# PAU-001: Phase E stops in every mode
+t="Phase E has no auto.sh, feature-mode or express branch"
+if python3 - "$REPO_ROOT/commands/mi-blueprint-review.md" <<'PYEOF'
+import sys
+s = open(sys.argv[1]).read()
+a = s.find('### Step 5.5 — Phase E')
+b = s.find('### Step 6', a)
+chunk = s[a:b] if a >= 0 and b > a else ''
+sys.exit(0 if chunk and not any(w in chunk for w in ('auto.sh', 'feature-mode', 'express', 'Express')) else 1)
+PYEOF
+then ok "$t"; else ng "$t" "Phase E gained a mode branch"; fi
+
+# PAU-002: rule 4's express-only line
+t="chain rules: rule 4 reads the shared file only when feature-mode prints exactly express"
+if in_order "$RULES" '4. **Walk through issues one item per reply.**' \
+     '`"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints exactly `express`' \
+     '"$CLAUDE_PLUGIN_ROOT/templates/walkthrough-format.md"' 'leaves' 'this rule as written' \
+     'deferred-questions.sh" answer' '5. **Finishing.**'; then ok "$t"
+else ng "$t" "line missing or outside rule 4"; fi
+t="chain rules: the express line has no || default"
+if ! grep -qF '|| echo' "$REPO_ROOT/$RULES"; then ok "$t"; else ng "$t" "'|| echo' in $RULES"; fi
+t="the express walkthrough line lives in the template only"
+if ! grep -qF 'walkthrough-format.md' "$REPO_ROOT/commands/mi-implement.md" \
+   && ! grep -qF 'walkthrough-format.md' "$REPO_ROOT/commands/mi-plan-implementation.md"; then ok "$t"
+else ng "$t" "walkthrough-format.md named in mi-implement.md or mi-plan-implementation.md"; fi
+
+# The rule-4 condition, read from each kind of record: only an express-pinned feature
+# prints exactly `express`; a pre-1.19.0 record prints null even with express-mode on.
+is_express() { [[ "$(run_in "$1" "$P" get feature-mode 2>/dev/null)" == "express" ]] && echo y || echo n; }
+t="rule 4's condition holds for express only — not default, auto, a pre-1.19.0 record or no feature"
+sb="$(make_sandbox)"; run_in "$sb" "$A" express-switch on >/dev/null 2>&1
+gap="$(is_express "$sb")"
+run_in "$sb" "$P" activate >/dev/null 2>&1; e="$(is_express "$sb")"
+sb="$(make_sandbox)"; run_in "$sb" "$P" activate >/dev/null 2>&1; d="$(is_express "$sb")"
+sb="$(make_sandbox --auto)"; run_in "$sb" "$P" activate >/dev/null 2>&1; au="$(is_express "$sb")"
+sb="$(make_sandbox)"; write_pre_211 "$sb" false true
+pre="$(is_express "$sb")/$(run_in "$sb" "$P" get feature-mode 2>/dev/null)"
+[[ "$e|$d|$au|$pre|$gap" == "y|n|n|n/null|n" ]] && ok "$t" || ng "$t" "got $e|$d|$au|$pre|$gap"
+
 # ---- end of tests --------------------------------------------------------------
 echo
 echo "auto-mode: $pass passed, $fail failed"
