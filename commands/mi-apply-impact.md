@@ -517,7 +517,7 @@ Tell the inspector (append `$effort_suggestion` only when non-empty):
 "$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode
 ```
 
-When it prints `express`, do not stop here. Print the message above without its `/mi-continue` prompt line, its walkthrough offer and `$effort_suggestion` (no reply is waited for), then record the answer:
+When it prints `express`, do not stop here. Print the message above without its `/mi-continue` prompt line, its walkthrough offer and `$effort_suggestion` (no reply is waited for), and with its first paragraph ending "Review `requirements.md` and `config.md`." — express draws no blueprint diagrams, so there is no `diagrams/` to review. Then record the answer:
 
 ```bash
 "$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "blueprint approval" "/mi-continue" --cmd /mi-apply-impact
@@ -580,6 +580,8 @@ Never present two items in one turn — the one-item-then-wait rhythm is the ent
 **Decision capture during the walkthrough.** If an inspector reply amounts to a scope decision or a change request ("drop that", "this should also cover X", "treat that module as out of scope"), act on it immediately: edit `requirements.md` on request (stage 2 owns `blueprints/current/`), or persist it to `decisions.md` under `## Stage 2 — Blueprint approval`. Do NOT rely solely on the Approve Handler's end-of-stage decisions sweep — it reviews only the last several turns, and a long walkthrough can push early decisions out of that window.
 
 **On completion** (last item, or `stop`):
+
+**Express mode.** When `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`, the message below names `config.md` only — its second sentence reads "Also review `config.md` if you haven't." — because express draws no blueprint diagrams. Express never offers the walkthrough, so this applies only to a `walkthrough` the inspector asks for. Check `feature-mode`, never `auto.sh is-on` — auto mode keeps `diagrams/` in the message. For any other value, print the message below unchanged.
 
 > "Walkthrough done — <covered>/<N> items covered<, <remaining> skipped via stop>. Also review `config.md` and `diagrams/` if you haven't. When ready, type **`/mi-continue`**.${effort_suggestion}"
 
