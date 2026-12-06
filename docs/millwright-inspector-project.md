@@ -647,7 +647,12 @@ so stage 3 never runs brainstorming. Express draws no diagrams: `/mi-apply-impac
 Step C of `docs/blueprint-regeneration.md` and records `blueprint diagrams → skip`
 (`diagram-prompt` stays `prompt`); stage 4 writes only `implementation/change-summary.md`
 and sets `implementation-diagrams-skipped=true`; Review-Resume Step 2.5 answers `n` to
-`refresh diagrams`, `generate skipped diagrams` and `diagrams missing`. A failed precondition (for example `auto.sh
+`refresh diagrams`, `generate skipped diagrams` and `diagrams missing`. An express blueprint
+is complete without diagrams: `blueprints.sh check-current` (with or without
+`--require-primer`) skips its diagram check when the active feature's `feature-mode` is
+`express`, so stage-2 approval, `/mi-update-blueprint` recovery and the stage-8
+preflight accept it unchanged; `/mi-update-blueprint` skips its Step 4e, and the
+stage-2 hand-offs and its closing message name no `diagrams/`. A failed precondition (for example `auto.sh
 create-branch` exiting 3 on a dirty tree) still halts; it is not an express pause point.
 Clear gates follow the plugin's `auto_clear` setting as in auto mode, and `auto.sh
 express-switch on` prints a note saying so. `auto.sh switch status` reports the auto switch
@@ -1534,6 +1539,8 @@ the previous history version, preserves `## GIT BRANCH` + `## Inspector Addition
 are refused. `--force-regen` discards a partial `current/` and regenerates from the latest
 safe history version. **Deliberately NOT inputs:** `todo-list.md`, `summary.md`,
 `journal/` — mid-cycle refreshes are reverse-engineered from the implementation.
+*(1.19.0)* In express mode Step 4e draws no diagrams and writes no `diagrams/README.md`, and
+the closing message's review list leaves out `diagrams/`.
 
 **`/mi-update-todo-list <subcmd> <args>`** — manual todo edits, a thin dispatcher over
 `todo.sh`: `add <feature> <state> <assignee> <item-id> <description>` (state ∈ {TODO,
@@ -2104,7 +2111,7 @@ reply, closing question and answer handling.
 | `progress.sh` | Manage the active cycle's `progress.md`. Subcommands: `init` (`--auto` seeds `auto-mode: true`), `activate` (also seeds `diagram-prompt=auto` when `auto-mode` is on — §3.5), `finish` (also appends `active.branch` to `completed-branches`, deduplicated), `requeue`, `reset`, `reorder`, `enqueue`, `get-active`, `queue-remaining`, `get`, `set`, `get-top <field>` / `set-top <field>=<value>...` (v1.9.0 — read/write top-level fields such as `auto-mode` and `completed-branches` independent of `active`; `set-top` refuses `active`/`queue`/`completed`/`id`/`todo-list-id` and shares its write pipeline with `set`), `advance`, `advance-to` (atomic skip-transition; stage-pair whitelist `2→5, 3→5, 5→7, 6→7` — `2→5` is the feature-test entry's abbreviated-pipeline skip, §6.4), `add-clear-recommendation`, `has-clear-recommendation`, `check-worktree`, `check-feature-test-pin <ft-name> <order...>` (stage-1.5 validation; exit 0 when the name is absent from the order or is its last element, exit 3 otherwise; reads no files; deliberately separate from `reorder`, whose permutation-only contract is **unchanged** — a guard inside `reorder` would alter behaviour for cycles that carry no feature-test entry at all). |
 | `todo.sh` | Manage `todo-list.md`. Subcommands: `set-state` (optional `--assignee`), `bulk-transition` (optional `--feature`), `pend-selected` (reports promoted `<item-id>\t<assignee>` rows on stdout), `list <state>`, `add`, `feature-test-status`, `is-feature-test <name>` (read-only predicate; exit 0 when `<name>` is the cycle's pinned feature-test entry, exit 1 otherwise). Enforces the state machine and assignee invariants. |
 | `folder-id.sh` | Manage `id.md` markers and `reference.md`. Subcommands: `ensure`, `get`, `resolve <id>`, `list`, `init-reference`, `link-feature`, `feature-lineage-check`, `free-name`, `derive-feature-test-name`. |
-| `blueprints.sh` | Manage `blueprints/`. Subcommands: `ensure-current`, `rotate`, `resume-partial`, `preserve-inspector-sections`, `check-current [--require-primer]`, `branch-status`, `deferred-tests-path`. Rotation is resumable (`.partial.tmp → .partial → vN`). |
+| `blueprints.sh` | Manage `blueprints/`. Subcommands: `ensure-current`, `rotate`, `resume-partial`, `preserve-inspector-sections`, `check-current [--require-primer]`, `branch-status`, `deferred-tests-path`. Rotation is resumable (`.partial.tmp → .partial → vN`). `check-current` skips its diagram check when the active feature's `feature-mode` is `express` *(1.19.0)*; a failed read counts as not express. |
 | `deferred-tests.sh` | Manage `<ft-name>/test/deferred-tests.md`, the carried-forward manual-test scenarios. Subcommands: `path`, `ensure`, `count`, `list`, `upsert` (idempotent by the `<originating-feature>/<originating-scenario>` composite key; preserves an existing `Merged as:`), `set-merged-as`, `remove`, `unresolved <ft> <results-path>` (Gate 1's read; prints one TSV row per deferred entry with no `pass`/`fail`/`skip` verdict in the feature-test entry's results — empty output means nothing blocks), `offer-defer <feature>` (read-only predicate; exit 0 when `defer` should be offered for that feature, exit 1 otherwise). |
 | `deferred-questions.sh` | (v1.9.0) Manage `implementation/deferred-questions.md` — blocking questions the auto-mode end-of-chain rules recorded instead of stopping. Subcommands: `init <feature>`, `add <feature> <question> <assumed>`, `answer <feature> <DQ-NNN> <answer> [--needs-finding]`, `list-open <feature>`, `list-needs-finding <feature>` (needs-finding true and no follow-up yet), `set-follow-up <feature> <DQ-NNN> <IR-NNN>`. Resume Step 6 turns each `list-needs-finding` row into an `inspector-review.md` finding via `review.sh add` and idempotently records the `IR-NNN` back with `set-follow-up`. |
 | `review.sh` | Manage `inspector-review.md` / `review-context.md`. Subcommands: `init`, `add`, `set-status`, `iterate`, `list-open`, `list-open-summaries`, `sync-refs`, `canonicalize`, `strip-freeform`, plus the manual-test seeding helpers (`find-by-seed-id`, `find-by-seed-id-family`, `upsert-manual-test-failure`). IDs are `IR-NNN`, monotonically incremented. |
