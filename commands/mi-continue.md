@@ -230,7 +230,10 @@ stop. Nothing has been written by this sequence yet at this point.
    `PENDING`, and the next run moves it forward again.
 
 5. **Run the complete-feature diagram pass** — invoke `/mi-generate-implementation-diagrams`,
-   which auto-detects the feature-test path (see that command's Step 1.4).
+   which auto-detects the feature-test path (see that command's Step 1.4). In express mode
+   it takes its change-summary-only path (its Step 1.6): it writes the entry's
+   `implementation/change-summary.md`, draws nothing and records
+   `implementation-diagrams-skipped=true` itself.
 
 6. **Initialize the findings skeleton** (idempotent — `review.sh init` refuses to overwrite):
 
@@ -1410,6 +1413,8 @@ fi
 
 Run `/mi-draw-diagrams` (the user-facing wrapper around `mi-generate-implementation-diagrams`). The command renders the diagram set of `base-commit..HEAD` into `implementation/diagrams/`, framing pre-existing participants/classes/flows as shaded context next to the new functionality.
 
+In express mode `/mi-draw-diagrams` runs only the generator's change-summary-only path: it writes `implementation/change-summary.md`, draws nothing, shows no prompt and records `implementation-diagrams-skipped=true`.
+
 ### Resume Step 6 — Create inspector-review skeleton
 
 Initialize the inspector-review skeleton (idempotent — `review.sh init` refuses to overwrite, so skip the call if the file already exists). The stage advance is deferred to Step 7 so the whole resume sequence finalizes atomically.
@@ -1889,6 +1894,14 @@ Branch on `freshness`:
 - **`fresh`** (exit 0) — diagrams are already current. Skip the prompt entirely; fall through to Step 2.6.
 - **`stale`** (exit 0) — refresh prompt:
 
+  **Express mode.** When `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`, do not show the prompt below: the answer is `n`. Record it, then continue as on `n`:
+
+  ```bash
+  "$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "refresh diagrams" "n" --cmd /mi-continue
+  ```
+
+  Check `feature-mode`, never `auto.sh is-on` — auto mode answers `y` below. For any other value, continue below unchanged.
+
   **Auto mode.** If `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" is-on` succeeds, run `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "refresh diagrams" "y" --cmd /mi-continue` and continue as if the inspector had replied `y` — do not show the prompt below. Otherwise show the prompt below unchanged.
 
   > "The review session committed additional commits since the implementation diagrams were generated. Regenerate them?
@@ -1900,6 +1913,14 @@ Branch on `freshness`:
 
 - **`skipped`** (exit 0) — recovery prompt (stage 4 was skipped):
 
+  **Express mode.** When `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`, do not show the prompt below: the answer is `n`. Record it, then continue as on `n`:
+
+  ```bash
+  "$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "generate skipped diagrams" "n" --cmd /mi-continue
+  ```
+
+  Check `feature-mode`, never `auto.sh is-on` — auto mode answers `y` below. For any other value, continue below unchanged.
+
   **Auto mode.** If `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" is-on` succeeds, run `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "generate skipped diagrams" "y" --cmd /mi-continue` and continue as if the inspector had replied `y` — do not show the prompt below. Otherwise show the prompt below unchanged.
 
   > "Implementation diagrams were skipped at stage 4. The review session committed commits in `base-commit..HEAD` since then. Reply:
@@ -1909,6 +1930,14 @@ Branch on `freshness`:
   > (y/n)"
 
 - **`missing`** (exit non-zero) — diagnostic. Surface to the inspector and ask how to proceed:
+
+  **Express mode.** When `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`, do not show the prompt below: the answer is `n`. An express feature on the zero-commit `direct-empty` path arrives here, because no diagram step ran. Record it, then continue as on `n`:
+
+  ```bash
+  "$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "diagrams missing" "n" --cmd /mi-continue
+  ```
+
+  Check `feature-mode`, never `auto.sh is-on` — auto mode has no answer here and still shows the prompt. For any other value, continue below unchanged.
 
   > "diagrams-fresh returned `missing` for `$active_feature` — the workflow expected either implementation diagrams to exist OR the skip marker to be set, but neither holds. Reply:
   >   - `y` — generate implementation diagrams now via `/mi-draw-diagrams` (treats this as a fresh stage-4 entry).

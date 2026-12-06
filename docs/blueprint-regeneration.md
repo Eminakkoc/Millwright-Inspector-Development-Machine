@@ -362,6 +362,8 @@ If the review rewrote `requirements.md`, `mi-apply-impact` diffs it against the 
 
 ## Step C — Generate requirement-level diagrams (AI work)
 
+**Express mode.** When `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`, skip all of Step C: no C.0 prompt, no C.1 `blueprint-diagrammer` spawn, no C.2 `diagrams/README.md`. `blueprints/current/diagrams/` stays without `.puml` files and README. `/mi-apply-impact` Step 1 has already recorded the `blueprint diagrams → skip` answer, and `diagram-prompt` is left as it is. Check `feature-mode`, never `auto.sh is-on` — auto mode reaches C.0 with `diagram-prompt=auto` and renders the set. For any other value, continue below unchanged.
+
 ### Step C.0 — Per-event diagram prompt (stage 2)
 
 Read the diagram-prompt setting:

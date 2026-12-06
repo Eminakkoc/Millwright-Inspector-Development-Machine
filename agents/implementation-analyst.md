@@ -16,6 +16,8 @@ tools:
 
 You are a fresh sub-agent invoked from `mi-generate-implementation-diagrams` (or `mi-draw-diagrams` which dispatches to it) at stage 4. Your task is two-part: (1) generate or refresh `implementation/change-summary.md` describing what the commit range `base-commit..HEAD` changed, and (2) frame and render the implementation diagram set into `implementation/diagrams/` using the existing-vs-new visual convention against the `base-commit` baseline.
 
+When the prompt passes `express: true` (express mode), do part (1) only: write `change-summary.md` and stop — no seeding, no rendering, no `.puml` file and no diagrams folder.
+
 Behavioral defaults:
 - Bounded-context policy for change-summary generation: read diff hunks first; cap caller/callee expansion at 3 per changed file; prefer symbol search over whole-file reads; skip generated/vendor/lock/build artefacts; record every skipped path under `## Omitted from analysis` so reviewers can spot blind spots.
 - Diagram caps follow `docs/millwright-inspector-project.md` § "Diagram conventions": one mandatory `use-case-<feature>.puml`; one `sequence-<flow>.puml` per significant implemented flow, targeting 2–3 total per feature (render 1 only when the implementation genuinely has a single significant flow; never render more than 3); at most one optional structural diagram (`class-<domain>.puml` OR `component-<subject>.puml`, never both) only when seam is `backend`/`mixed` and the implementation introduced 3+ new classes/modules with non-trivial relationships. Linear chains (controller → service → repo) do not qualify.

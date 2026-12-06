@@ -42,6 +42,8 @@ If `target` is not `implementation`, error out:
 
 ### Step 1.5 — Per-event diagram prompt (stage 4)
 
+**Express mode.** When `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`, skip the rest of this step and run Step 2 on the change-summary-only path of `mi-generate-implementation-diagrams.md` (its Step 1.6). That path writes `implementation/change-summary.md`, records `implementation-diagrams-skipped=true` and prints its express closing line. There is no diagram freshness check, framing, `.puml` rendering or README, and neither the stage-4 prompt nor the recovery prompt below is shown. Check `feature-mode`, never `auto.sh is-on` — auto mode answers the recovery prompt `y` and regenerates. For any other value, continue below unchanged.
+
 Read the diagram-prompt setting and the skip marker:
 
 ```bash
@@ -117,7 +119,7 @@ See `commands/mi-generate-implementation-diagrams.md` for the full step-by-step 
 
 ### Step 3 — Report
 
-The implementation generator already prints its own report (`Implementation diagrams generated at $dest_dir (N diagrams). Existing-system context is shaded; new functionality is highlighted.`). Pass that through unchanged.
+The implementation generator already prints its own report (`Implementation diagrams generated at $dest_dir (N diagrams). Existing-system context is shaded; new functionality is highlighted.`). Pass that through unchanged. In express mode it prints `Change summary written; implementation diagrams skipped (express mode).` instead.
 
 ## Notes
 

@@ -1707,6 +1707,177 @@ sb="$(make_sandbox)"; write_pre_211 "$sb" false true
 pre="$(is_express "$sb")/$(run_in "$sb" "$P" get feature-mode 2>/dev/null)"
 [[ "$e|$d|$au|$pre|$gap" == "y|n|n|n/null|n" ]] && ok "$t" || ng "$t" "got $e|$d|$au|$pre|$gap"
 
+# ---- Express mode skips diagram rendering (1.19.0, SKD-001..003) ----------------
+GID=commands/mi-generate-implementation-diagrams.md
+MDD=commands/mi-draw-diagrams.md
+BR=docs/blueprint-regeneration.md
+C="$REPO_ROOT/scripts/commits.sh"
+
+# fence_after <file> <marker>: print the first ```bash fence after <marker>.
+fence_after() {
+  python3 - "$REPO_ROOT/$1" "$2" <<'PYEOF2'
+import re, sys
+s = open(sys.argv[1]).read()
+i = s.find(sys.argv[2])
+m = re.compile(r'```bash\n(.*?)```', re.S).search(s, i) if i >= 0 else None
+if not m:
+    sys.exit(1)
+print(m.group(1), end='')
+PYEOF2
+}
+
+# mode_sb <default|auto|express>: a sandbox with alpha activated in that mode.
+mode_sb() {
+  local sb
+  if [[ "$1" == auto ]]; then sb="$(make_sandbox --auto)"; else sb="$(make_sandbox)"; fi
+  [[ "$1" == express ]] && run_in "$sb" "$A" express-switch on >/dev/null 2>&1
+  run_in "$sb" "$P" activate >/dev/null 2>&1
+  printf '%s' "$sb"
+}
+
+# SKD-001
+t="mi-apply-impact Step 1: express logs skip, auto logs auto, default logs nothing; diagram-prompt untouched"
+blk="$(fence_after commands/mi-apply-impact.md '**Express mode, then auto mode.**')"
+got=""
+for m in express auto default; do
+  sb="$(mode_sb "$m")"; SANDBOXES+=("$sb")
+  out="$(run_in "$sb" env CLAUDE_PLUGIN_ROOT="$REPO_ROOT" bash -c "$blk" 2>/dev/null)"
+  got+="$m=[$out|$(run_in "$sb" "$P" get diagram-prompt 2>/dev/null)] "
+done
+want="express=[auto: blueprint diagrams → skip|prompt] auto=[auto: blueprint diagrams → auto|auto] default=[|prompt] "
+[[ "$got" == "$want" ]] && ok "$t" || ng "$t" "got $got"
+t="blueprint runbook: the express skip opens Step C, before the C.0 prompt"
+if in_order "$BR" '## Step C — Generate requirement-level diagrams' '**Express mode.**' \
+     'skip all of Step C: no C.0 prompt, no C.1 `blueprint-diagrammer` spawn, no C.2 `diagrams/README.md`' \
+     '### Step C.0'; then ok "$t"; else ng "$t" "express paragraph missing or misplaced"; fi
+assert_contains "mi-apply-impact: Step 2 sends express past Step C" commands/mi-apply-impact.md \
+  'In express mode Step C does not run'
+assert_prompt_kept_text() {  # <name> <file> <literal>: a default-mode prompt line is still there
+  assert_contains "default: $1 prompt kept in $2" "$2" "$3"
+}
+assert_prompt_kept_text "C.0" "$BR" '>   - `auto` — generate, and don'"'"'t ask again for diagrams during the rest of this feature'"'"'s workflow'
+
+# SKD-002
+for spec in "$MC|\"refresh diagrams\" \"n\" --cmd /mi-continue" \
+            "$MC|\"generate skipped diagrams\" \"n\" --cmd /mi-continue" \
+            "$MC|\"diagrams missing\" \"n\" --cmd /mi-continue" \
+            "$MDD|change-summary-only path of \`mi-generate-implementation-diagrams.md\`" \
+            "$GID|this command draws no diagrams" \
+            "$BR|skip all of Step C"; do
+  f="${spec%%|*}"; n="${spec#*|}"
+  t="express answer in $f checks feature-mode, not is-on: $n"
+  if express_block "$f" "$n"; then ok "$t"; else ng "$t" "no express block with feature-mode check"; fi
+done
+t="Review-Resume 2.5: each express n comes before the auto y of the same prompt"
+if in_order "$MC" '### Review-Resume Step 2.5' '"refresh diagrams" "n"' '"refresh diagrams" "y"' \
+     '"generate skipped diagrams" "n"' '"generate skipped diagrams" "y"' '"diagrams missing" "n"' \
+     'diagrams-fresh returned `missing` for'; then ok "$t"; else ng "$t" "order wrong"; fi
+t="Review-Resume 2.5: the express answers sit just before their prompts"
+if before_fixture rr-stale "$MC" '"refresh diagrams" "n"' && before_fixture rr-skipped "$MC" '"generate skipped diagrams" "n"'; then
+  ok "$t"; else ng "$t" "express answer not within the 1500 chars before its prompt"; fi
+t="Review-Resume 2.5: missing keeps no auto answer, so auto mode still prompts"
+if python3 - "$REPO_ROOT/$MC" <<'PYEOF2'; then ok "$t"; else ng "$t" "auto paragraph found in the missing branch"; fi
+import sys
+s = open(sys.argv[1]).read()
+a = s.find('- **`missing`** (exit non-zero)')
+b = s.find('diagrams-fresh returned `missing` for', a)
+sys.exit(0 if a >= 0 and b > a and '**Auto mode.**' not in s[a:b] else 1)
+PYEOF2
+assert_contains "default: missing prompt kept" "$MC" '>   - `abort` — invoke `/mi-abort-workflow` for a clean recovery."'
+t="mi-draw-diagrams: the express branch opens Step 1.5, before both prompts"
+if in_order "$MDD" '### Step 1.5' '**Express mode.**' '"generate skipped diagrams" "y"' '**Stage-4 prompt**'; then
+  ok "$t"; else ng "$t" "express paragraph missing or after a prompt"; fi
+assert_contains "Resume Step 5 notes the express path" "$MC" \
+  'In express mode `/mi-draw-diagrams` runs only the generator'"'"'s change-summary-only path'
+assert_contains "feature-test step 5 notes the express path" "$MC" \
+  'it takes its change-summary-only path (its Step 1.6)'
+t="no express paragraph sets diagram-prompt=auto"
+if python3 - "$REPO_ROOT" "$MC" "$MDD" "$GID" "$BR" commands/mi-apply-impact.md <<'PYEOF2'; then ok "$t"; else ng "$t" "an express paragraph writes diagram-prompt"; fi
+import re, sys
+root = sys.argv[1]
+for f in sys.argv[2:]:
+    s = open(root + '/' + f).read()
+    for m in re.finditer(r'\*\*Express mode', s):
+        ends = [e for e in (s.find('For any other value', m.start()), s.find('\n\n**', m.start() + 1)) if e > 0]
+        para = s[m.start():min(ends) if ends else len(s)]
+        if 'set "diagram-prompt' in para or 'diagram-prompt=auto"' in para:
+            sys.exit(1)
+PYEOF2
+
+# SKD-003
+t="generator Step 1: express creates no implementation/diagrams/, other modes do"
+blk="$(fence_after "$GID" '### Step 1 — Resolve inputs')"
+got=""
+for m in express auto default; do
+  sb="$(mode_sb "$m")"; SANDBOXES+=("$sb")
+  run_in "$sb" env CLAUDE_PLUGIN_ROOT="$REPO_ROOT" bash -c "$blk" >/dev/null 2>&1
+  [[ -d "$sb/millwright-inspector/workflow-stream/alpha/implementation/diagrams" ]] && got+="$m=dir " || got+="$m=none "
+done
+[[ "$got" == "express=none auto=dir default=dir " ]] && ok "$t" || ng "$t" "got $got"
+assert_contains "generator Step 2.1 builds summary_file directly" "$GID" \
+  'summary_file="$data_root/workflow-stream/$active_feature/implementation/change-summary.md"'
+t="generator no longer builds summary_file through \$dest_dir/../"
+if ! grep -qF 'dest_dir/../change-summary.md' "$REPO_ROOT/$GID"; then ok "$t"; else ng "$t" "old path still present"; fi
+t="generator Step 1.6 names the express path's steps, in order"
+if in_order "$GID" '### Step 1.6 — Express mode: change-summary-only path' '**Step 1.5** — skipped' \
+     '**Steps 2.1–2.2** — run as written' '**Step 2.3** — spawn the sub-agent only when `summary_state=stale-or-missing`' \
+     '**Step 2.4** — its express check' '**Step 3** — skipped' '**Step 4** — its express closing line' \
+     'The express test is independent of `ft_mode`' '### Step 1.5'; then ok "$t"; else ng "$t" "list missing or out of order"; fi
+assert_contains "generator prompt: express Phase 1 only" "$GID" \
+  '**When this is an express-mode invocation** (`express: true`) — **Express mode — Phase 1 only.** Do Phase 1 below and stop there.'
+assert_contains "generator prompt carries the express input" "$GID" '- express: <express_flag>'
+assert_contains "generator Step 3 is skipped in express" "$GID" '**Express mode skips this step** (Step 1.6): there is no diagrams folder to describe.'
+assert_contains "generator prints the express closing line" "$GID" \
+  '> "Change summary written; implementation diagrams skipped (express mode)."'
+assert_contains "mi-draw-diagrams passes the express closing line through" "$MDD" \
+  'In express mode it prints `Change summary written; implementation diagrams skipped (express mode).` instead.'
+assert_contains "implementation-analyst does part (1) only in express" agents/implementation-analyst.md \
+  'When the prompt passes `express: true` (express mode), do part (1) only'
+
+t="generator Step 2.4 (express): a valid summary sets the marker; diagrams-fresh prints skipped, change-summary-fresh passes"
+blk="$(fence_after "$GID" '**Express mode** (Step 1.6): check only the change summary')"
+sb="$(mode_sb express)"; SANDBOXES+=("$sb")
+head="$(cd "$sb" && git rev-parse HEAD)"
+run_in "$sb" "$P" set "base-commit=$head" >/dev/null 2>&1
+sf="$sb/millwright-inspector/workflow-stream/alpha/implementation/change-summary.md"
+run_in "$sb" "$FM" init change-summary "$sf" "REQUIREMENTS_FIELD=!RAW!requirements-id: $UUID1" \
+  FEATURE=alpha "BASE_COMMIT=$head" "HEAD=$head" >/dev/null 2>&1
+run_in "$sb" env CLAUDE_PLUGIN_ROOT="$REPO_ROOT" bash -c "$blk" >/dev/null 2>&1; rc=$?
+mk="$(run_in "$sb" "$P" get implementation-diagrams-skipped 2>/dev/null)"
+fr="$(run_in "$sb" "$C" diagrams-fresh alpha 2>/dev/null)"
+if run_in "$sb" "$C" change-summary-fresh alpha >/dev/null 2>&1; then cs=fresh; else cs=stale; fi
+dp="$(run_in "$sb" "$P" get diagram-prompt 2>/dev/null)"
+dd="$([[ -e "$sb/millwright-inspector/workflow-stream/alpha/implementation/diagrams" ]] && echo dir || echo none)"
+[[ "$rc|$mk|$fr|$cs|$dp|$dd" == "0|true|skipped|fresh|prompt|none" ]] && ok "$t" || ng "$t" "got $rc|$mk|$fr|$cs|$dp|$dd"
+
+t="generator Step 2.4 (express): no summary fails and leaves the marker unset"
+sb="$(mode_sb express)"; SANDBOXES+=("$sb")
+run_in "$sb" env CLAUDE_PLUGIN_ROOT="$REPO_ROOT" bash -c "$blk" >/dev/null 2>&1; rc=$?
+mk="$(run_in "$sb" "$P" get implementation-diagrams-skipped 2>/dev/null)"
+[[ $rc -ne 0 && "$mk" == "false" ]] && ok "$t" || ng "$t" "rc=$rc marker=$mk"
+
+for f in "$GID" "$MDD"; do
+  t="$f fences use no positional \$<digit> reference (loaded through the Skill tool)"
+  if python3 - "$REPO_ROOT/$f" <<'PYEOF'; then ok "$t"; else ng "$t" "found \$<digit> in a fence"; fi
+import re, sys
+s = open(sys.argv[1]).read()
+fences = re.findall(r'```bash\n(.*?)```', s, re.S)
+sys.exit(0 if fences and not any(re.search(r'\$\{?[0-9]', f) for f in fences) else 1)
+PYEOF
+done
+
+t="generator Step 2.2: zero-commit contributors still land under Omitted, without awk fields"
+blk="$(fence_after "$GID" '#### Step 2.2')"
+tmpd="$(mktemp -d)"; SANDBOXES+=("$tmpd")
+printf 'x\n' > "$tmpd/sum.md"
+loop="$(printf '%s\n' "$blk" | sed -n '/while IFS=\$.\\t. read -r row_kind feat _row_rest; do/,/done <<< "\$ft_range_out"/p')"
+out="$(ft_range_out="$(printf 'contributor\talpha\tb\th\nomitted\tbeta\nomitted\tgamma')" summary_file="$tmpd/sum.md" \
+       bash -c "$loop" && cat "$tmpd/sum.md")"
+want="x
+- beta — zero-commit finished feature; omitted from the union range.
+- gamma — zero-commit finished feature; omitted from the union range."
+[[ -n "$loop" && "$out" == "$want" ]] && ok "$t" || ng "$t" "loop=[$loop] out=[$out]"
+
 # ---- end of tests --------------------------------------------------------------
 echo
 echo "auto-mode: $pass passed, $fail failed"

@@ -139,10 +139,12 @@ else
 fi
 ```
 
-**Auto mode.** `progress.sh activate` already seeds `diagram-prompt=auto` when the cycle's `auto-mode` is on, so the stage-2 blueprint-diagram prompt is skipped. Record it:
+**Express mode, then auto mode.** Express mode draws no blueprint diagrams: Step C of `docs/blueprint-regeneration.md` does not run (no C.0 prompt, no C.1 `blueprint-diagrammer` spawn, no C.2 README), and the answer recorded is `skip`. Express leaves `diagram-prompt` as `progress.sh activate` seeded it (`prompt`). In auto mode `progress.sh activate` already seeds `diagram-prompt=auto` when the cycle's `auto-mode` is on, so the stage-2 blueprint-diagram prompt is skipped and the answer recorded is `auto`. The express test comes first because `auto.sh is-on` succeeds in express too:
 
 ```bash
-if "$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" is-on; then
+if [[ "$("$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode)" == "express" ]]; then
+  "$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "blueprint diagrams" "skip" --cmd /mi-apply-impact
+elif "$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" is-on; then
   "$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "blueprint diagrams" "auto" --cmd /mi-apply-impact
 fi
 ```
@@ -390,7 +392,7 @@ fi
 
 Note: `scripts/blueprint-review.sh diff-drift` is a small helper — see `scripts/blueprint-review.sh` for the implementation. It surfaces possible drift, never blocks.
 
-After Step B.6, proceed to Step C (diagram generation) from `docs/blueprint-regeneration.md`.
+After Step B.6, proceed to Step C (diagram generation) from `docs/blueprint-regeneration.md`. In express mode Step C does not run (its opening **Express mode** paragraph says so); go straight to Step 3.
 
 ### Step 3 — Hand off (no stage advance)
 

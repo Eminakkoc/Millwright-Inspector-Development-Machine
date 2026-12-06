@@ -23,7 +23,10 @@ data_root="$("$CLAUDE_PLUGIN_ROOT/scripts/data-root.sh")"
 active_feature="$("$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get-active)"
 base_commit="$("$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get base-commit)"
 dest_dir="$data_root/workflow-stream/$active_feature/implementation/diagrams"
-mkdir -p "$dest_dir"
+# Express mode creates no implementation/diagrams/ folder (Step 1.6).
+if [[ "$("$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode)" != "express" ]]; then
+  mkdir -p "$dest_dir"
+fi
 ```
 
 ### Step 1.4 — Invocation mode (ordinary vs. feature-test)
@@ -61,7 +64,22 @@ When `ft_mode=1`, `base-commit` was already pinned to `union_base` by the caller
 (`/mi-continue`'s feature-test sequence), so Step 1.5's `diagrams-fresh` and Step 2.1's
 `change-summary-fresh` both work **unchanged** — they key on `.active.base-commit` and HEAD.
 
+### Step 1.6 — Express mode: change-summary-only path
+
+**Express mode.** When `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`, this command draws no diagrams. It still writes `implementation/change-summary.md`, which `commits.sh change-summary-fresh` (the `/mi-manual-test-plan` freshness gate), `/mi-review` and stage 8 read. The express path is:
+
+- **Step 1.5** — skipped: no diagram freshness check.
+- **Steps 2.1–2.2** — run as written. Step 2.1 builds `summary_file` as `implementation/change-summary.md` directly, so `frontmatter.sh init` creates no `diagrams/` folder.
+- **Step 2.3** — spawn the sub-agent only when `summary_state=stale-or-missing`; a `fresh` summary leaves Phase 1 nothing to do. The prompt gets the **Express mode — Phase 1 only** paragraph and passes `(none — express mode)` for `diagrams_dir` and `blueprint_diagrams_dir`.
+- **Step 2.4** — its express check replaces the `.puml` check and records the skip marker.
+- **Step 3** — skipped: no `implementation/diagrams/README.md`.
+- **Step 4** — its express closing line replaces the report.
+
+The express test is independent of `ft_mode`. A feature-test entry's complete-feature pass (step 5 of the feature-test entry sequence in `/mi-continue`) takes this same path in express; its Steps 1.4, 2.1 and 2.2 resolve the union range and the plural `requirements-ids` as usual. Check `feature-mode`, never `auto.sh is-on` — auto mode renders the diagram set. For any other value, every step below runs unchanged.
+
 ### Step 1.5 — Diagram-set freshness check (skip regeneration when fresh)
+
+**Express mode skips this step** (Step 1.6).
 
 **Ordinary invocations are unchanged.** When `ft_mode=0` every branch below behaves exactly
 as it did before the feature-test path existed, including the `fresh` short-circuit.
@@ -147,7 +165,9 @@ fi
 base_commit_sha="$("$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get base-commit)"
 head_sha="$(git rev-parse HEAD)"
 diagram_rendering="$("$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get diagram-rendering 2>/dev/null || echo 'never')"
-summary_file="$dest_dir/../change-summary.md"
+# Built directly, not via $dest_dir/../: frontmatter.sh init runs mkdir -p on
+# the parent, which would create diagrams/ in express mode (Step 1.6).
+summary_file="$data_root/workflow-stream/$active_feature/implementation/change-summary.md"
 blueprint_diagrams_dir="$data_root/workflow-stream/$active_feature/blueprints/current/diagrams"
 
 if "$CLAUDE_PLUGIN_ROOT/scripts/commits.sh" change-summary-fresh "$active_feature"; then
@@ -218,6 +238,8 @@ When `summary_state=fresh`, leave the file alone — the sub-agent will read it 
 
 Invoke `Agent` with `subagent_type: millwright-inspector-development-machine:implementation-analyst`. Compose the prompt from the template below. Substitute `<placeholder>` literals with concrete values resolved above.
 
+**Express mode** (Step 1.6): spawn only when `summary_state=stale-or-missing` — with a `fresh` summary go straight to Step 2.4. Pass `express: true`, and `(none — express mode)` for `diagrams_dir` and `blueprint_diagrams_dir`. Every other invocation passes `express: false`.
+
 Sub-agent prompt template:
 
 ```
@@ -236,6 +258,9 @@ You are a fresh sub-agent invoked from `mi-generate-implementation-diagrams` (St
 - requirements_path: <requirements_file>  # ordinary feature only — empty for a feature-test entry
 - requirements_paths: <requirements_paths>  # feature-test entry only (newline list) — empty for an ordinary feature
 - feature_test: <feature_test_flag>       # "true" when ft_mode=1 (derived from $ft_mode), else "false"
+- express: <express_flag>                 # "true" when feature-mode is express (Step 1.6), else "false"
+
+**When this is an express-mode invocation** (`express: true`) — **Express mode — Phase 1 only.** Do Phase 1 below and stop there. Skip Phase 2 (seeding) and Phase 3 (rendering) entirely: write no `.puml` file and create no diagrams folder. `change-summary.md` is the only artifact you change. The feature-test rules below still apply to Phase 1 (range, attribution, the `## Omitted from analysis` append).
 
 **When this is a feature-test invocation** (`ft_mode=1`, passed as `feature_test: true`):
 
@@ -361,6 +386,22 @@ Total return must fit under ~1k tokens.
 
 Validate that `<dest_dir>` contains the expected `.puml` files (at minimum the mandatory `use-case-<feature>.puml`) and that `<summary_file>` exists with valid frontmatter. If `Result: blocked` or files are missing, surface the failure to the inspector and stop — do not silently advance.
 
+**Express mode** (Step 1.6): check only the change summary, then record the skip marker — no `.puml` file is expected. `implementation-diagrams-skipped=true` is what `commits.sh diagrams-fresh` reads as `skipped`; `diagram-prompt` is left as it is. Run it only after a `Result: success` return, or with no spawn when the summary was already fresh:
+
+```bash
+data_root="$("$CLAUDE_PLUGIN_ROOT/scripts/data-root.sh")"
+active_feature="$("$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get-active)"
+summary_file="$data_root/workflow-stream/$active_feature/implementation/change-summary.md"
+if [[ ! -f "$summary_file" ]]; then
+  echo "error: $summary_file was not written" >&2
+  exit 1
+fi
+"$CLAUDE_PLUGIN_ROOT/scripts/frontmatter.sh" validate "$summary_file" change-summary >/dev/null || exit 1
+"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" set "implementation-diagrams-skipped=true"
+```
+
+On a non-zero exit, surface the error and stop, as above. Then skip Step 3 and go to Step 4's express closing line.
+
 ### Existing-vs-new convention (canonical PlantUML snippets — referenced by stage-2 and stage-4 diagram passes)
 
 Use this fixed visual convention so the inspector can read every diagram the same way. The convention uses two colours: **blue for existing**, **green for new (to-be / implemented)**. Both the stage-2 `blueprint-diagrammer` sub-agent and the stage-4 `implementation-analyst` sub-agent embed this section in their working context — keep it in sync if you change either.
@@ -380,6 +421,8 @@ Use this fixed visual convention so the inspector can read every diagram the sam
   At stage 2 the legend's right-column wording shifts to reflect the cycle flavor (see `docs/blueprint-regeneration.md` Step C): for a bugfix cycle the legend reads "current (wrong) behavior" / "corrected behavior"; for an improvement cycle it reads "current capability" / "improved capability"; for greenfield it reads "pre-existing context" / "to be implemented." The colours stay the same — only the legend wording adapts.
 
 ### Step 3 — Write diagrams/README.md (main)
+
+**Express mode skips this step** (Step 1.6): there is no diagrams folder to describe.
 
 **Generate a fresh implementation README** — do NOT copy the blueprint README. The blueprint and implementation README schemas are deliberately distinct: blueprint READMEs require `requirements-id` (and forbid other fields via `additionalProperties: false`), while implementation READMEs require `id` + `stage: implementation` and intentionally do NOT carry `requirements-id` (see `schemas/diagrams-readme-implementation.schema.yaml:8-11` for the rationale).
 
@@ -405,3 +448,7 @@ If the implementation added a flow that wasn't in the framed requirements — `r
 ### Step 4 — Report
 
 > "Implementation diagrams generated at `$dest_dir` (N diagrams). Existing-system context is shaded; new functionality is highlighted."
+
+**Express mode** (Step 1.6) prints this line in place of the report above:
+
+> "Change summary written; implementation diagrams skipped (express mode)."
