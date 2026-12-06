@@ -2005,6 +2005,41 @@ assert_contains "mi-plan-implementation precondition: diagrams/ required only ou
   commands/mi-plan-implementation.md \
   '- Stage 2 is complete: `blueprints/current/requirements.md` and `config.md` exist, and so does `diagrams/` unless `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express` (express mode draws no blueprint diagrams).'
 
+# DFB-002
+UBP=commands/mi-update-blueprint.md
+t="mi-update-blueprint: the express skip opens Step 4e, before any diagram is drawn"
+if in_order "$UBP" '#### Step 4e — Regenerate diagrams' '**Express mode.**' \
+     'write no `diagrams/README.md`, and go straight to Step 4f' 'Generate diagrams into' '#### Step 4f'; then
+  ok "$t"; else ng "$t" "express paragraph missing or misplaced"; fi
+for spec in "$UBP|write no \`diagrams/README.md\`, and go straight to Step 4f" \
+            "$UBP|its second sentence reads \"Review the refreshed \`requirements.md\`, \`config.md\`, and \`primer.md\`" \
+            "commands/mi-apply-impact.md|its second sentence reads \"Also review \`config.md\` if you haven't.\""; do
+  f="${spec%%|*}"; n="${spec#*|}"
+  t="express wording in $f checks feature-mode, not is-on: $n"
+  if express_block "$f" "$n"; then ok "$t"; else ng "$t" "no express block with feature-mode check"; fi
+done
+t="mi-update-blueprint: Step 4e still draws the README for default and auto mode"
+if in_order "$UBP" '**Express mode.**' 'For any other value, continue below unchanged.' \
+     'diagrams_readme="$data_root/workflow-stream/$active_feature/blueprints/current/diagrams/README.md"' '#### Step 4f'; then
+  ok "$t"; else ng "$t" "default diagram step moved or changed"; fi
+
+# DFB-004
+t="mi-update-blueprint Step 6: the express wording precedes the default message, which keeps diagrams/"
+if in_order "$UBP" '### Step 6 — Report' '**Express mode.**' 'For any other value, print the message below unchanged.' \
+     'Review the refreshed `requirements.md`, `config.md`, `diagrams/`, and `primer.md` under `blueprints/current/`.'; then
+  ok "$t"; else ng "$t" "order wrong or default message changed"; fi
+assert_contains "mi-apply-impact Step 3.2: the express hand-off drops diagrams/" commands/mi-apply-impact.md \
+  'and with its first paragraph ending "Review `requirements.md` and `config.md`." — express draws no blueprint diagrams'
+t="mi-apply-impact Step 3.2: the express wording sits in the express paragraph, after the default message"
+if in_order commands/mi-apply-impact.md '#### Step 3.2 — Hand-off message' \
+     'Review `requirements.md`, `config.md`, and `diagrams/`.' '**Express mode — approval is answered.**' \
+     'Review `requirements.md` and `config.md`.' '"blueprint approval" "/mi-continue" --cmd /mi-apply-impact'; then
+  ok "$t"; else ng "$t" "order wrong or default message changed"; fi
+t="mi-apply-impact Step 3.3: the express wording precedes the default message, which keeps diagrams/"
+if in_order commands/mi-apply-impact.md '**On completion** (last item, or `stop`):' '**Express mode.**' \
+     'For any other value, print the message below unchanged.' 'Also review `config.md` and `diagrams/` if you haven'"'"'t.'; then
+  ok "$t"; else ng "$t" "order wrong or default message changed"; fi
+
 # ---- end of tests --------------------------------------------------------------
 echo
 echo "auto-mode: $pass passed, $fail failed"

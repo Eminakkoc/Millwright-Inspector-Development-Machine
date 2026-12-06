@@ -485,6 +485,8 @@ If `decisions_body` is empty (no decisions or all-placeholder), skip the fold-in
 
 #### Step 4e — Regenerate diagrams
 
+**Express mode.** When `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`, skip this step: draw no `use-case-`, `sequence-`, `class-` or `component-` `.puml` file, write no `diagrams/README.md`, and go straight to Step 4f. `diagrams/` stays as Step 3 recreated it, empty — express mode draws no blueprint diagrams, and `blueprints.sh check-current` accepts an express blueprint without them, so Step 1.5 and the next run see a complete blueprint. Check `feature-mode`, never `auto.sh is-on` — auto mode draws the diagram set. For any other value, continue below unchanged.
+
 Generate diagrams into `$data_root/workflow-stream/$active_feature/blueprints/current/diagrams/` (default `data_root` is `millwright-inspector`) per `docs/millwright-inspector-project.md` § "Diagram conventions":
 
 - **Mandatory**: one `use-case-<feature>.puml`.
@@ -561,6 +563,8 @@ The `## On-demand canonical files` section is template-emitted and does not need
 This updates any existing `inspector-review.md` frontmatter to point at the newly-regenerated `requirements.md` id. Silently skips when the review file doesn't exist.
 
 ### Step 6 — Report
+
+**Express mode.** When `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`, Step 4e drew no diagrams, so the message below names none: its second sentence reads "Review the refreshed `requirements.md`, `config.md`, and `primer.md` under `blueprints/current/`." and the rest is unchanged. Check `feature-mode`, never `auto.sh is-on` — auto mode keeps `diagrams/` in the list. For any other value, print the message below unchanged.
 
 Tell the inspector:
 
