@@ -2580,6 +2580,12 @@ invocation. Clear-point recommendations fire at stage-2→3, stage-5→6, and fe
 Claude Code runs built-in commands only for typed text, so since 1.15.0 the plugin's
 `hooks/clear-gate.ts` runs `/clear`, then `/mi-continue`, when a turn ends on one (auto mode
 or not); with the `auto_clear` setting off, the inspector types `/clear` themselves.
+The gate sentence may read ", then" or ", and then". The hook acts only while a quest cycle is
+active: after the sentence matches, it runs `quest.sh has-active` from the session's project
+folder, then — when that is not 0 and the plugin's `data_root` setting is set — again with
+`MI_DATA_ROOT=<data_root>`, and goes on when either exits 0. Any other exit, or a failure to
+run, counts as no cycle. Outside a cycle the plugin prints no gate, so a matching sentence there
+is a quote.
 
 ---
 
