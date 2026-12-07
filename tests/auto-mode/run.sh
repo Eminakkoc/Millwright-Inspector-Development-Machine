@@ -2040,6 +2040,132 @@ if in_order commands/mi-apply-impact.md '**On completion** (last item, or `stop`
      'For any other value, print the message below unchanged.' 'Also review `config.md` and `diagrams/` if you haven'"'"'t.'; then
   ok "$t"; else ng "$t" "order wrong or default message changed"; fi
 
+# ---- Express mode auto review and completion (1.19.0, ARC-001..005) ------------
+MTP=commands/mi-manual-test-plan.md
+MTR=commands/mi-manual-test-run.md
+
+# no_auto_between <file> <from> <to>: exit 0 when the text between the two markers
+# has no **Auto mode.** paragraph and no is-on call (auto mode keeps that stop).
+no_auto_between() {
+  python3 - "$REPO_ROOT/$1" "$2" "$3" <<'PYEOF2'
+import sys
+s = open(sys.argv[1]).read()
+a = s.find(sys.argv[2])
+b = s.find(sys.argv[3], a + 1) if a >= 0 else -1
+chunk = s[a:b] if a >= 0 and b > a else ''
+sys.exit(0 if chunk and '**Auto mode.**' not in chunk and 'auto.sh" is-on' not in chunk else 1)
+PYEOF2
+}
+
+for spec in "$MTP|the answer is \`y\` (rotate and regenerate)" \
+            "$MTR|there is no review stop: do not print the hand-off below or the stop summary" \
+            "$MTR|a valid exit does not stop" \
+            "$MC|skip this step entirely: run no block below, print no review-stop line" \
+            "$MC|\"no findings, complete\" \"y\" --cmd /mi-continue" \
+            "$MC|\"all findings resolved, complete\" \"y\" --cmd /mi-continue" \
+            "$MC|this is express mode's third pause point" \
+            "$MR|do not run \`auto.sh approve-guard\` and do not show the prompt below: the answer is \`approve\`"; do
+  f="${spec%%|*}"; n="${spec#*|}"
+  t="express rule in $f checks feature-mode, not is-on: $n"
+  if express_block "$f" "$n"; then ok "$t"; else ng "$t" "no express block with feature-mode check"; fi
+done
+
+# ARC-001
+t="mi-manual-test-plan: express answers the stale-plan prompt y, before both forms of it"
+if in_order "$MTP" '### Step 1.5' '- **No `--force`, mismatch detected' '**Express mode.**' \
+     'Set `freshness_forced_regen=true` and continue as on `y`.' 'Prompt (`ft_mode=0`)' 'Prompt (`ft_mode=1`)' \
+     'Default to `c` on Ctrl-D (both prompts).' '### Step 2'; then ok "$t"; else ng "$t" "express paragraph missing or misplaced"; fi
+t="mi-manual-test-plan: the stale-plan answer is recorded at Step 4, after the rotation, in a later call"
+if in_order "$MTP" '### Step 4' 'manual-test-plan-rotate "$active_feature"' '**Express mode.**' \
+     'only once the rotation above has succeeded — in a later tool call, never in the same batch as the rotation' \
+     '"stale manual test plan" "y" --cmd /mi-manual-test-plan' '### Step 5'; then ok "$t"
+else ng "$t" "record missing or before the rotation"; fi
+t="mi-manual-test-plan: Step 1.5 still has no auto answer, so auto mode keeps the prompt"
+if no_auto_between "$MTP" '### Step 1.5' '### Step 2'; then ok "$t"; else ng "$t" "auto paragraph or is-on in Step 1.5"; fi
+assert_contains "default: stale-plan prompt kept with its y/n/c replies" "$MTP" \
+  'Regenerate? (y to rotate + regenerate, n to use the stale plan anyway, c to cancel.)"`'
+assert_contains "default: stale-plan c answer kept" "$MTP" \
+  '- On `c`: exit 0 with `progress.md` byte-identical.'
+
+# ARC-002
+t="Inspector Step 0.5: the express skip sits above the unchanged auto block"
+if in_order "$MC" '### Inspector Step 0.5' 'Runs only when auto mode is on.' '**Express mode.**' \
+     'leave `review-stop-shown` unset. Go straight on to Step 1.' \
+     'if "$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" is-on \' '### Inspector Step 1 '; then ok "$t"
+else ng "$t" "express paragraph missing or misplaced"; fi
+t="the first is-on fence in mi-continue.md is still Inspector Step 0.5's"
+if python3 - "$REPO_ROOT/$MC" <<'PYEOF2'; then ok "$t"; else ng "$t" "an earlier fence opens with the is-on check"; fi
+import sys
+s = open(sys.argv[1]).read()
+i = s.find('```bash\nif "$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" is-on')
+a = s.find('### Inspector Step 0.5')
+b = s.find('### Inspector Step 1 ', a)
+sys.exit(0 if 0 <= a < i < b else 1)
+PYEOF2
+t="mi-manual-test-run 4.8: express hands off to /mi-continue, above the unchanged auto stop"
+if in_order "$MTR" '##### 4.7 Finalize' 'set sub-flow=none manual-test-state=complete' '##### 4.8 Hand-off message' \
+     '**Express mode.**' 'leave `review-stop-shown` unset' 'invoke `/mi-continue` yourself' \
+     'A Branch D re-run ends here too' '**Auto mode.**' 'review-stop-shown=true' 'This stop never auto-continues.'; then
+  ok "$t"; else ng "$t" "express paragraph missing or misplaced"; fi
+t="mi-manual-test-run Branch B: express hands off after the finalization write, before the stop-summary rule"
+if in_order "$MTR" '### Branch B — finalization rule' 'set sub-flow=none manual-test-state=complete' \
+     '**Express mode.**' 'invoke `/mi-continue` yourself, as Step 4.8 does' 'An invalid exit stops as written above.' \
+     "After a valid exit, end Branch B's closing message with the stop summary line" '## Branch C'; then
+  ok "$t"; else ng "$t" "express paragraph missing or misplaced"; fi
+
+# ARC-003
+t="Inspector Step 3a: express answers y even with open deferred questions; Gate 1 still runs"
+if in_order "$MC" '### Inspector Step 3a' '**Express mode.**' 'even while deferred questions are open: the answer is `y`' \
+     'the DTI Gate 1 check below still runs before the advance' '"no findings, complete" "y" --cmd /mi-continue' \
+     '**Auto mode.**' '##### Deferred-scenario completion gate'; then ok "$t"
+else ng "$t" "express paragraph missing or misplaced"; fi
+t="Review-Resume Step 1: express answers y with no approve guard, above the guarded auto answer"
+if in_order "$MC" '### Review-Resume Step 1' '**Express mode.**' 'do not run `auto.sh approve-guard`: the answer is `y`' \
+     '"all findings resolved, complete" "y" --cmd /mi-continue' '**Auto mode.**' \
+     'auto.sh" approve-guard "$active_feature"' '> "All findings have been resolved'; then ok "$t"
+else ng "$t" "express paragraph missing or misplaced"; fi
+t="mi-review Step 3b: express approves after the last fix, in a later call, above the guarded auto answer"
+if in_order "$MR" '### Step 3b' 'Use `wontfix` instead of `fixed` if the inspector agrees to skip it.' 'never set `wontfix`' \
+     '2. Address them per the rules above; commit; mark each resolved.' '**Express mode.**' \
+     'in a later tool call, never in the same batch as the last fix' '"review approve" "approve" --cmd /mi-review' \
+     '**Auto mode.**' '3. Tell the inspector'; then ok "$t"
+else ng "$t" "express paragraph missing or misplaced"; fi
+t="mi-review Step 3a gets no express rule (express always reviews in direct mode)"
+if python3 - "$REPO_ROOT/$MR" <<'PYEOF2'; then ok "$t"; else ng "$t" "express text in Step 3a"; fi
+import sys
+s = open(sys.argv[1]).read()
+a = s.find('### Step 3a')
+b = s.find('### Step 3b', a)
+chunk = s[a:b] if a >= 0 and b > a else ''
+sys.exit(0 if chunk and 'express' not in chunk.lower() and 'feature-mode' not in chunk else 1)
+PYEOF2
+assert_contains "mi-review header gains the express sentence" "$MR" \
+  '(Auto mode: unless auto mode is on and `auto.sh approve-guard` passes — in which case `mi-review` invokes `/mi-continue` itself — the inspector types it.) In express mode `mi-review` always invokes `/mi-continue` itself once its fixes are done, with no approve guard (Step 3b).'
+assert_contains "Inspector Step 3b gains the express sentence" "$MC" \
+  '`/mi-review` always hands back through `/mi-continue` itself once its fixes are done, with no approve guard (its Step 3b)'
+assert_contains "mi-review Step 4 names the express hand-back" "$MR" 'In express mode Step 3b always invoked it.'
+
+# ARC-004
+assert_prompt_kept rr-open "$MC"
+t="Review-Resume Step 1: the express walkthrough comes before the unchanged open-findings prompt"
+if in_order "$MC" '### Review-Resume Step 1' 'If `remaining_open` is non-empty' 'Prompt the inspector:' \
+     '**Express mode.**' 'prints exactly `express`' '"$CLAUDE_PLUGIN_ROOT/templates/walkthrough-format.md"' \
+     'in `review.sh list-open` order, one per reply' 'A reply changes no finding' \
+     "show the prompt below once, unchanged" '> "Review session ended with **N** open finding(s)' \
+     '- **On `completed`**' '### Review-Resume Step 2 '; then ok "$t"
+else ng "$t" "walkthrough missing or misplaced"; fi
+t="Review-Resume Step 1: the open-findings prompt keeps no auto answer"
+if no_auto_between "$MC" 'If `remaining_open` is non-empty' '- **On `completed`**'; then ok "$t"
+else ng "$t" "auto paragraph or is-on before the open-findings prompt"; fi
+t="the walkthrough's condition holds for express only — a record that never had feature-mode gets none"
+sb="$(mode_sb express)"; e="$(is_express "$sb")"
+sb="$(mode_sb auto)"; au="$(is_express "$sb")"
+sb="$(mode_sb default)"; d="$(is_express "$sb")"
+sb="$(make_sandbox)"; write_pre_211 "$sb" false true
+if grep -q 'feature-mode' "$sb/$PF_REL"; then pre="key-present"
+else pre="$(is_express "$sb")/$(run_in "$sb" "$P" get feature-mode 2>/dev/null)"; fi
+[[ "$e|$au|$d|$pre" == "y|n|n|n/null" ]] && ok "$t" || ng "$t" "got $e|$au|$d|$pre"
+
 # ---- end of tests --------------------------------------------------------------
 echo
 echo "auto-mode: $pass passed, $fail failed"

@@ -14,7 +14,7 @@ description: Launch a brainstorming review session for the active feature. Reads
 
 **Main-read budget (stage 6).** Allowed in main: `review-context.md`, `inspector-review.md` (open IR-IDs only via `review.sh list-open-summaries` excerpt — Phase 6.5). Forbidden in main: source reads for findings — delegated to per-iteration sub-agent in brainstorming mode (Phase 1.3) unless `direct` mode is selected AND all findings are scope=`fix` (Phase 1.2 auto-routing). See `docs/millwright-inspector-project.md` § "Main-read budget gates by stage" for the canonical table.
 
-**`mi-review` does NOT advance past stage 6, and does NOT auto-fire `/mi-complete-workflow`.** After the loop exits via `approve`, the inspector types `/mi-continue` to resume mi-workflow; the post-review-session Review-Resume Handler in `/mi-continue` finalizes (advances 6 → 7 and auto-fires `/mi-complete-workflow`). (Auto mode: unless auto mode is on and `auto.sh approve-guard` passes — in which case `mi-review` invokes `/mi-continue` itself — the inspector types it.)
+**`mi-review` does NOT advance past stage 6, and does NOT auto-fire `/mi-complete-workflow`.** After the loop exits via `approve`, the inspector types `/mi-continue` to resume mi-workflow; the post-review-session Review-Resume Handler in `/mi-continue` finalizes (advances 6 → 7 and auto-fires `/mi-complete-workflow`). (Auto mode: unless auto mode is on and `auto.sh approve-guard` passes — in which case `mi-review` invokes `/mi-continue` itself — the inspector types it.) In express mode `mi-review` always invokes `/mi-continue` itself once its fixes are done, with no approve guard (Step 3b).
 
 There is no AI-driven review pass. Findings are authored by the inspector (during stage 5, and any time during the review loop). `mi-review` is a hand-off mechanism, not a reviewer.
 
@@ -504,11 +504,20 @@ The millwright (this session) addresses each finding directly — no Skill is in
    "$CLAUDE_PLUGIN_ROOT/scripts/review.sh" set-status "$active_feature" <IR-NNN> fixed "<one-line fix-note>"
    ```
    Use `wontfix` instead of `fixed` if the inspector agrees to skip it.
+   In express mode (`"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`) never set `wontfix`: there is no inspector to agree. A finding you would skip stays `open`, with its text and status untouched, and reaches the open-findings stop of `/mi-continue` Review-Resume Step 1. The same holds for both findings of a contradicting pair (rule 5).
 4. **One-iteration discipline:** address ALL open findings before asking for approval — except a contradicting pair (below). Do not partially fix and ask.
 5. **Contradicting findings:** If two open findings ask for opposite things, fix neither. Leave both `open` and name them as `Needs inspector: IR-x vs IR-y — <one line>`. Say it in your end-of-iteration summary.
 6. **Loop pattern (same iteration boundaries as brainstorming mode, just no sub-agent dispatch):**
    1. Read `inspector-review.md`; list `open` findings.
    2. Address them per the rules above; commit; mark each resolved.
+
+   **Express mode.** When `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`, do not run `auto.sh approve-guard` and do not show the prompt below: the answer is `approve`, whatever the guard would say. Finish the fixes first — every fix committed and every finding's status set. Then, in a later tool call, never in the same batch as the last fix, record the answer and invoke `/mi-continue` yourself:
+
+   ```bash
+   "$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "review approve" "approve" --cmd /mi-review
+   ```
+
+   Findings left `open` (rule 3 and rule 5 above) are the only ones `/mi-continue` stops on. Check `feature-mode`, never `auto.sh is-on` — auto mode approves only after a passing approve guard. For any other value, continue below unchanged.
 
    **Auto mode.** If `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" is-on` succeeds, run `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" approve-guard "$active_feature"`. If it exits 0, run `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "review approve" "approve" --cmd /mi-review`, treat the reply as `approve`, and then invoke `/mi-continue` yourself instead of telling the inspector to type it. If it exits 1, print its line (it names the findings that need the inspector — re-spec, re-plan, wontfix, still open) and then show the prompt below unchanged. Otherwise show the prompt below unchanged.
 
@@ -520,7 +529,7 @@ The millwright (this session) addresses each finding directly — no Skill is in
 
 ### Step 4 — Hand off
 
-After Step 3a (brainstorming) or Step 3b (direct), stop driving the mi-workflow. Both modes converge on the same terminal: the inspector types `approve` to end the session, then types `/mi-continue` to resume mi-workflow. In auto mode with a passing approve guard, `/mi-continue` was already invoked by Step 3a/3b; do not ask the inspector to type it.
+After Step 3a (brainstorming) or Step 3b (direct), stop driving the mi-workflow. Both modes converge on the same terminal: the inspector types `approve` to end the session, then types `/mi-continue` to resume mi-workflow. In auto mode with a passing approve guard, `/mi-continue` was already invoked by Step 3a/3b; do not ask the inspector to type it. In express mode Step 3b always invoked it.
 
 - **Brainstorming mode (Step 3a):** runs in the main session, but each iteration delegates to a fresh sub-agent (`subagent_type: millwright-inspector-development-machine:review-iteration-runner`) whose context evaporates on return. Main owns the iteration boundaries (`approve` / `go again` / `abort`); the sub-agent owns the per-iteration finding work. The inspector drives the loop to its terminal state by typing `approve`, then `/mi-continue` to resume mi-workflow.
 - **Direct mode (Step 3b):** runs entirely in the main session — no sub-agent dispatch. Best when every open finding is `fix` or simple `re-implement` and the chain ceremony would just be overhead. The inspector reviews fixes inline; when satisfied, types `approve` to end the loop, then `/mi-continue` to resume.

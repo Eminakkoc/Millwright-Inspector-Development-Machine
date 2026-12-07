@@ -1620,6 +1620,8 @@ The existing canonicalization pass at Step 1.5 below remains allowed to mutate `
 
 Runs only when auto mode is on. Guarantees the stage-5 human review stop fires exactly once per feature, including when no manual-test run reached its 4.8 hand-off.
 
+**Express mode.** When `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`, skip this step entirely: run no block below, print no review-stop line, no open deferred questions and no stop summary, and leave `review-stop-shown` unset. Go straight on to Step 1. Check `feature-mode`, never `auto.sh is-on` — auto mode stops here once per feature. For any other value, continue below unchanged.
+
 ```bash
 if "$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" is-on \
    && [[ "$("$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get review-stop-shown 2>/dev/null)" != "true" ]]; then
@@ -1748,6 +1750,14 @@ open_ids="$("$CLAUDE_PLUGIN_ROOT/scripts/review.sh" list-open "$active_feature")
 
 If `open_ids` is empty, **prompt the inspector to confirm before completing the stage**. This guard exists because the no-findings path auto-fires `/mi-complete-workflow` immediately — once it runs, the workflow archives blueprints and advances the queue, which is non-trivial to undo. The confirmation gives the inspector one explicit beat to add findings instead.
 
+**Express mode.** When `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`, do not show the prompt below, even while deferred questions are open: the answer is `y`. Those questions were walked through at the end of implementation; any still open stay in `deferred-questions.md` and are archived with the feature. Record the answer, then continue as on `y` — the DTI Gate 1 check below still runs before the advance:
+
+```bash
+"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "no findings, complete" "y" --cmd /mi-continue
+```
+
+Check `feature-mode`, never `auto.sh is-on` — auto mode shows the prompt while deferred questions are open. For any other value, continue below unchanged.
+
 **Auto mode.** If `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" is-on` succeeds and `"$CLAUDE_PLUGIN_ROOT/scripts/deferred-questions.sh" list-open "$active_feature"` prints nothing, run `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "no findings, complete" "y" --cmd /mi-continue` and continue as if the inspector had replied `y` — do not show the prompt below; the DTI Gate 1 check still runs before the advance. If deferred questions are still open, show the prompt below (they count as open issues). Otherwise show the prompt below unchanged.
 
 > "`inspector-review.md` has no open findings. Confirming will complete the inspector-review stage and auto-fire `/mi-complete-workflow`. Continue?
@@ -1826,6 +1836,8 @@ Hand the review off to a **brainstorming review session** by invoking `/mi-revie
 
 After `/mi-review` returns, **stop**. Do not advance the stage. Do not auto-fire `/mi-complete-workflow` — unless auto mode is on and `auto.sh approve-guard` passes, in which case `/mi-review` hands back through `/mi-continue` itself. The Review-Resume Handler will run when the inspector types `/mi-continue` again after the brainstorming review session exits.
 
+In express mode (`"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`) `/mi-review` always hands back through `/mi-continue` itself once its fixes are done, with no approve guard (its Step 3b), so tell the inspector nothing further here.
+
 **If `/mi-review` halted at its `stage-5-to-6` clear-point gate** (first entry — it printed a `/clear` recommendation and did NOT launch the session), say nothing further: the gate's recommendation is the terminal message for this turn. State stays at `current-stage=5`, so the inspector's next `/mi-continue` re-enters this handler and auto-fires `/mi-review` again, which then proceeds past the gate.
 
 Otherwise tell the inspector: "Brainstorming review session is now live (isolated from mi-workflow). Drive it to completion (typing `approve` when ready), then type `/mi-continue` to resume the mi-workflow."
@@ -1850,6 +1862,14 @@ remaining_open="$("$CLAUDE_PLUGIN_ROOT/scripts/review.sh" list-open "$active_fea
 
 If `remaining_open` is empty, **prompt the inspector to confirm before completing the stage**. This guard mirrors Inspector Step 3a: once finalize fires, `/mi-complete-workflow` archives blueprints and advances the queue, so the inspector gets one explicit beat to re-launch the review session or add new findings instead.
 
+**Express mode.** When `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`, do not show the prompt below and do not run `auto.sh approve-guard`: the answer is `y`. Record it, then continue as on `y`:
+
+```bash
+"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "all findings resolved, complete" "y" --cmd /mi-continue
+```
+
+Check `feature-mode`, never `auto.sh is-on` — auto mode answers only after a passing approve guard. For any other value, continue below unchanged.
+
 **Auto mode.** If `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" is-on` succeeds, run `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" approve-guard "$active_feature"`. If it exits 0, run `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "all findings resolved, complete" "y" --cmd /mi-continue` and continue as if the inspector had replied `y` — do not show the prompt below. If it exits 1, print its line and show the prompt below unchanged. Otherwise (auto mode off) show the prompt below unchanged.
 
 > "All findings have been resolved (no open findings remain in `inspector-review.md`). Confirming will complete the inspector-review stage and auto-fire `/mi-complete-workflow`. Continue?
@@ -1863,6 +1883,8 @@ If `remaining_open` is empty, **prompt the inspector to confirm before completin
 - **On `y`** — fall through to Step 2 (advance and finalize).
 
 If `remaining_open` is non-empty, the review session ended without resolving every finding — the same ambiguity as the stage-3 abandoned-chain case. The session may have exited cleanly with intentionally-deferred findings, or it may have been interrupted mid-loop. The three replies below are NOT auto-defaulted; the inspector must pick deliberately, because the choice has different downstream consequences. Prompt the inspector:
+
+**Express mode.** When `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints exactly `express`, this is express mode's third pause point: walk the inspector through the open findings before showing the prompt below. Read `"$CLAUDE_PLUGIN_ROOT/templates/walkthrough-format.md"` and present each open finding, in `review.sh list-open` order, one per reply, in its seven parts, using the review-finding row: the suggested fix is the finding's fix, and the suggested-fix example is the change that fix makes. Take each finding's details from its `### IR-NNN` block in `inspector-review.md`. End each finding with one line saying that any reply moves on. A reply changes no finding's status and no file, and no fix runs between replies. After the last finding, show the prompt below once, unchanged; `completed`, `abandoned` and `abort` work as written there. On `abandoned`, `/mi-review` runs again, approves itself in express and comes back here, so the walkthrough runs again for any finding still open. The walkthrough keeps no state: after a session break, the next `/mi-continue` starts it again from the first open finding. Check `feature-mode`, never `auto.sh is-on` — auto mode shows the prompt straight away. For any other value, show the prompt below unchanged.
 
 > "Review session ended with **N** open finding(s): `<id-list>`. Pick one — there is no default:
 >

@@ -640,6 +640,8 @@ record YOUR verdicts. Reply y or n.
 
 ##### 4.8 Hand-off message
 
+**Express mode.** When `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`, there is no review stop: do not print the hand-off below or the stop summary, and leave `review-stop-shown` unset. Print only the background-services line below when this run started services, since they keep running. Then, with Step 4.7's finalize write (`sub-flow=none manual-test-state=complete`) already done, invoke `/mi-continue` yourself: it goes on to Inspector Step 1, which hands any findings to `/mi-review`. A Branch D re-run ends here too, so the same applies to it. Check `feature-mode`, never `auto.sh is-on` — auto mode stops here for the inspector's review. For any other value, continue below unchanged.
+
 **Auto mode.** If `"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" is-on` succeeds, do not print the hand-off below. Instead run `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" set review-stop-shown=true`, list any rows of `"$CLAUDE_PLUGIN_ROOT/scripts/deferred-questions.sh" list-open "$active_feature"` as "Open deferred questions:", then print `auto: review stop for <feature> — check commits <base>..HEAD, diagrams and test results; add findings to inspector-review.md or leave it empty, then /mi-continue (No findings → it approves and completes.)` (with `<feature>` replaced by `$active_feature` and `<base>` by the short base commit), then the stop summary (below), and stop. This stop never auto-continues. Otherwise continue below unchanged.
 
 ```
@@ -725,6 +727,8 @@ Finalize on every **valid exit**:
 After finalization, the next `/mi-continue` lands in the Inspector Handler.
 
 Branch B does **not** fire the Step 4.7.1 guided re-run offer, even when the run it is recovering was autonomous — it is a seeding-recovery path, not the end of a run, and re-prompting there would compete with its own auto-seed prompt. Mention `/mi-manual-test-run --rerun-guided` in Branch B's closing message when `manual-test-env-mode == autonomous`, so the option is still visible.
+
+**Express mode.** When `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`, a valid exit does not stop: with the finalization write above already done, end the closing message without the stop summary and invoke `/mi-continue` yourself, as Step 4.8 does. An invalid exit stops as written above. Check `feature-mode`, never `auto.sh is-on` — auto mode ends Branch B with the stop summary. For any other value, continue below unchanged.
 
 After a valid exit, end Branch B's closing message with the stop summary line (`stop-summary.sh review`, as in Step 4.8).
 

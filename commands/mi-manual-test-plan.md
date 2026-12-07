@@ -222,6 +222,8 @@ Branch on `(--from-resume, --force, mismatch)`:
 - **No `--force`, no mismatch:** no prompt. Set `freshness_forced_regen=false`. Continue to Step 2.
 - **No `--force`, mismatch detected (with OR without `--from-resume`):**
 
+  **Express mode.** When `"$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get feature-mode` prints `express`, do not show either prompt below: the answer is `y` (rotate and regenerate), for an ordinary feature and a feature-test entry alike. Set `freshness_forced_regen=true` and continue as on `y`. The answer is recorded at Step 4, once the rotation there has succeeded. Check `feature-mode`, never `auto.sh is-on` — auto mode leaves this prompt to the inspector. For any other value, show the prompts below unchanged.
+
   Prompt (`ft_mode=0`): `"Existing manual-test plan was generated against requirements <plan_req_id> / base-commit <plan_base_commit>; current cycle is <current_req_id> / <current_base_commit>. Regenerate? (y to rotate + regenerate, n to use the stale plan anyway, c to cancel.)"`
 
   Prompt (`ft_mode=1`): `"Existing manual-test plan was generated against requirements <plan_req_ids, comma-joined> / base-commit <plan_base_commit>; the cycle's finished set is now <current_req_ids, comma-joined> / <current_base_commit>. Regenerate? (y to rotate + regenerate, n to use the stale plan anyway, c to cancel.)"` `plan_req_ids` and `current_req_ids` are newline-separated after `norm`; join with `, ` for display so the inspector sees which ids actually changed instead of a blank interpolation.
@@ -339,6 +341,12 @@ If an existing plan was found and we're regenerating (direct `y`, `--force`, `fr
 
 ```bash
 "$CLAUDE_PLUGIN_ROOT/scripts/blueprints.sh" manual-test-plan-rotate "$active_feature"
+```
+
+**Express mode.** When Step 1.5's express paragraph answered the stale-plan prompt `y`, record that answer only once the rotation above has succeeded — in a later tool call, never in the same batch as the rotation. If the rotation failed, record nothing:
+
+```bash
+"$CLAUDE_PLUGIN_ROOT/scripts/auto.sh" answer "stale manual test plan" "y" --cmd /mi-manual-test-plan
 ```
 
 The `seed-family-id` to preserve was already captured in step 1. Preserving `seed-family-id` is required so forced re-runs can still find prior auto-seeded IR families even though the per-render plan `id` changes.

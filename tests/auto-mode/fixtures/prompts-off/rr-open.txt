@@ -1,0 +1,7 @@
+> "Review session ended with **N** open finding(s): `<id-list>`. Pick one — there is no default:
+>
+>   - `completed` — **You and the chain intentionally deferred these findings as non-blocking follow-up work.** The workflow advances 6 → 7 with the finding(s) still `open`. `mi-complete-workflow` archives `inspector-review.md` into `blueprints/history/v[N]/implementation/` at stage 8, so the deferred findings remain queryable in the historical record. Use this when you've decided the open findings are worth tracking but not worth blocking this cycle on. (If you want them *addressed* in this cycle instead of just archived, choose `abandoned` instead — `completed` does not re-launch the review loop.)
+>   - `abandoned` — **The session was interrupted mid-loop, or the findings still need to be addressed.** Re-launches the brainstorming review session via `/mi-review`. Stage stays at 6 until the session exits cleanly; you'll type `/mi-continue` again afterward.
+>   - `abort` — **Something went wrong — cancel the workflow.** Invokes `/mi-abort-workflow`.
+>
+> Reply with one of the three keywords."
