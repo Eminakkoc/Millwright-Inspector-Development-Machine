@@ -20,8 +20,31 @@ export const register: Register = (on, options) => {
     const tail = e.answer.slice(-TAIL)
     if (!GATE.test(tail)) return done
 
+    // The plugin prints its gates only while a quest cycle is active, so a gate
+    // sentence outside one is a quote. `quest.sh has-active` runs from the
+    // project folder as the commands run it; the `data_root` setting is tried
+    // only after that, because it is user-wide and can name another project's
+    // folder (1.15.1). Exit 0 either way is a cycle; any other exit, or a
+    // failure to run, is none.
+    const cycleActive = async (): Promise<boolean> => {
+      try {
+        const argv = ['bash', `${$.plugin.root}/scripts/quest.sh`, 'has-active']
+        const cwd = await $.session.root()
+        const envs: Record<string, string>[] = [{}]
+        if (typeof options.data_root === 'string' && options.data_root) {
+          envs.push({ MI_DATA_ROOT: options.data_root })
+        }
+        for (const env of envs) {
+          const ran = await $.process.run(argv, { cwd, env, timeoutMs: 10_000 }).catch(() => null)
+          if (ran?.exitCode === 0) return true
+        }
+      } catch {}
+      return false
+    }
+
     // $.command.run is refused inside a hook the turn waits on, so run it after.
     $.clock.after(500, async () => {
+      if (!(await cycleActive())) return
       await $.command.run({ command: 'clear', args: '' })
       await $.command.run({ command: CONTINUE, args: '' })
     })
