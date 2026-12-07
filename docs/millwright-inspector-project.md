@@ -558,7 +558,7 @@ active:                             # null between workflows; populated while a 
   current-stage: 5                  # 2..8; stage 4 is conceptual and never persisted (3→5 atomic)
   sub-flow: none                    # none | chain-in-progress | resuming | reviewing | manual-testing
   chain-finished: false             # optional — set by the auto-mode end-of-chain rules before /mi-continue
-  review-stop-shown: false          # optional — true once the stage-5 auto-mode review stop has fired
+  review-stop-shown: false          # optional — true once the stage-5 auto-mode review stop has fired; express never sets it
   base-commit: a1b2c3d              # null until stage 3
   execution-mode: subagent-driven   # subagent-driven | inline | none
   planning-mode: brainstorming      # brainstorming | direct | none — set at stage 3 (in auto mode, optionally at the stage-2 stop)
@@ -652,7 +652,22 @@ is complete without diagrams: `blueprints.sh check-current` (with or without
 `--require-primer`) skips its diagram check when the active feature's `feature-mode` is
 `express`, so stage-2 approval, `/mi-update-blueprint` recovery and the stage-8
 preflight accept it unchanged; `/mi-update-blueprint` skips its Step 4e, and the
-stage-2 hand-offs and its closing message name no `diagrams/`. A failed precondition (for example `auto.sh
+stage-2 hand-offs and its closing message name no `diagrams/`. After implementation express
+runs hands-off. The five manual-test answers auto mode gives fire because `is-on` succeeds,
+and the `/mi-manual-test-plan` Step 1.5 stale-plan prompt, which auto mode leaves to the
+inspector, is answered `y` (logged as `stale manual test plan → y` once Step 4's rotation
+has succeeded). There is no stage-5 review stop: Inspector Step 0.5 is skipped and
+`review-stop-shown` stays unset, and `/mi-manual-test-run`'s step-4.8 hand-off and Branch B
+closing invoke `/mi-continue` themselves after the run's final state writes. The only
+findings are the ones existing steps add (manual-test failures, `--needs-finding` answers,
+conventions-review findings); Inspector Step 3b hands them to `/mi-review` in `direct` mode.
+Express does not use `auto.sh approve-guard`: `/mi-review` Step 3b logs `review approve →
+approve` after its last fix and invokes `/mi-continue`, Inspector Step 3a answers `no
+findings, complete` with `y` even while deferred questions are open, and Review-Resume Step 1
+answers `all findings resolved, complete` with `y`. Express never sets `wontfix`, so a
+finding it cannot fix stays `open` and reaches the third pause point. Completion, its
+stage-8→2 clear gate and Row A run unchanged, so the next queued item starts in express too.
+A failed precondition (for example `auto.sh
 create-branch` exiting 3 on a dirty tree) still halts; it is not an express pause point.
 Clear gates follow the plugin's `auto_clear` setting as in auto mode, and `auto.sh
 express-switch on` prints a note saying so. `auto.sh switch status` reports the auto switch
@@ -672,7 +687,13 @@ points, and answers every other stop auto mode keeps:
    once. Rule 4 presents each item in the seven parts of `templates/walkthrough-format.md`
    only when `progress.sh get feature-mode` prints exactly `express`; for `default`,
    `auto` or `null` (a feature activated before 1.19.0) rule 4 is unchanged.
-3. **Findings still open after the review session.**
+3. **Findings still open after the review session.** Review-Resume Step 1 of `/mi-continue`
+   walks each finding of `review.sh list-open`, one per reply, using the review-finding row
+   of the format file; a reply only moves on and changes no status or file. Then its
+   `completed` / `abandoned` / `abort` prompt is shown once, unchanged. On `abandoned`,
+   `/mi-review` runs again, approves itself and comes back, and the walkthrough repeats for
+   any finding still open. It keeps no state, so a session break restarts it from the first
+   open finding. The check is `progress.sh get feature-mode` printing exactly `express`.
 
 Each pause shows its items one per reply in the seven-part layout of
 `templates/walkthrough-format.md` and keeps its own opening reply, closing question and
@@ -1343,7 +1364,9 @@ proceeds. Then sets `sub-flow=reviewing`, advances 5→6, composes `review-conte
 (folding in `decisions.md` content + the `review-mode-suggestion`), asks for `review-mode`,
 and dispatches to the `review-iteration-runner`
 sub-agent (brainstorming) or the main-session loop (direct). Does **not** advance past 6 or
-auto-fire `/mi-complete-workflow` — that is the Review-Resume Handler's job.
+auto-fire `/mi-complete-workflow` — that is the Review-Resume Handler's job. *(1.19.0)* In
+express mode Step 3b approves its own fixes without `auto.sh approve-guard`, then invokes
+`/mi-continue` itself; it never sets a finding to `wontfix`.
 
 **`/mi-complete-workflow`** *(auto)* — stage 8. Auto-fired on stage-7 clean exit (and by
 Pre-flight Row B and the active-row stage-7 dispatch). Step 0 dispatches into one of five
@@ -1467,7 +1490,8 @@ answers `y`; manually invokable while `current-stage=5`; refuses outside stage 5
 `test/manual-test-plan.history/<timestamp>/`. Step 1 auto-rotates any prior-activation
 results into `test/manual-test-results.history/<timestamp>/` (cross-activation guard, keyed
 on `generated-in-activation` vs `progress.md.active.activation-id`). Sets
-`sub-flow=manual-testing`.
+`sub-flow=manual-testing`. *(1.19.0)* In express mode the Step 1.5 stale-plan prompt is
+answered `y`, and the answer is logged once Step 4's rotation has succeeded.
 
 **`/mi-manual-test-run [--guided-env|--autonomous-env|--interactive-env] | [--rerun-guided] | [--seed-only [...]] | [--finalize-skipped]`** *(auto or manual)* —
 auto-fired by Resume Step 7 right after the plan is generated; also auto-fired by the
@@ -2122,7 +2146,7 @@ reply, closing question and answer handling.
 | `info-bar.sh` | Pull-only Claude Code `statusLine` renderer (not a hook). Reads stdin JSON, prints one line, exits 0; ≤ 100 ms hot-path target. |
 | `stop-summary.sh` | (1.15.0) `stop-summary.sh blueprint\|review` — the one `**Summary:**` sentence of numbers that ends the stage-2 blueprint stop and the stage-5 review stop, in both modes (§6.2). `blueprint`: the feature's place in the queue, `review-history.md`'s `last-review-items` / `last-review-fixed`, the inline `REVIEW-FINDING` blocks not declined at the scope gate (by severity), the declined count, and `skills.sh suggestions` rows still `requested: no`. `review`: commits in `base-commit..HEAD`, `manual-test-results.md` counts when it belongs to this activation (else "skipped" or "no manual test run yet"), `inspector-review.md` findings open by `source:` and fixed or won't-fix, `deferred-questions.md` answered / open, and on the feature-test entry `deferred-tests.sh unresolved`. Prints nothing with no active feature, or for `blueprint` on the feature-test entry. Read-only; exits 0 whatever it reads, so a missing file only drops its clause. |
 | `ledger.sh` | Manage `context-ledger.md`. Subcommands: `init`, `append`. Append failures warn but never block. |
-| `auto.sh` | (v1.9.0) Auto-mode helper — the one tested home for the on/off check, the auto-answer audit trail, the `/mi-auto` switch, stacked-branch creation, and the stage-6 approve guard. Subcommands: `is-on` (1.19.0: exit 0 when the mode in force is auto or express — the active feature's pinned `feature-mode`, or for a pre-1.19.0 record the live `auto-mode`; between features the cycle's mode; no cycle / missing / unreadable = off), `answer "<prompt>" "<answer>" [--cmd <cmd>]` (prints `auto: <prompt> → <answer>`; appends an `auto-answer` ledger row; a ledger failure only warns), `switch on <brainstorming\|direct\|auto>\|off\|status` (`/mi-auto`'s backend; `on` requires the planning mode, stores it as `auto-planning-mode` and writes `express-mode=false`; `status` reports the cycle's auto switch alone; writes only top-level switches, and while a feature with a pinned mode is active adds the next-todo-item line), `express-switch [on\|off]` (1.19.0, `/mi-express`'s backend; the trimmed argument must be exactly `on`, `off` or empty, else it prints `usage: /mi-express [on\|off]` and exits 2; `on` writes `express-mode=true auto-mode=false`, `off` writes `express-mode=false`; logs an `express-mode-switch` ledger row after the write succeeds; `on` prints `express mode ON` and then the `auto_clear` note every time; empty prints the express state and, while a feature is active, its mode), `mode` (1.19.0, prints the mode in force — `default`, `auto` or `express`: the active feature's pinned `feature-mode`, or for a pre-1.19.0 record the live `auto-mode`; between features the cycle's mode; `default` with no cycle; read by `/mi-continue` Pre-flight Step 2A items 5 and 7 and Step 2B item 2.5), `planning-mode` (prints the stage-3 planning mode auto mode uses: `direct` whenever the mode in force is express, ahead of any pick; otherwise, while a feature is active, its own `planning-mode` when set, else `feature-planning-mode`, else `brainstorming` — a pre-1.19.0 record falls back to `auto-planning-mode`; between features, `auto-planning-mode`, else `brainstorming`), `create-branch <slug> <config.md>` (refuses on a dirty tracked tree, excluding the data root, exit 3; else creates `feat/<slug>` or the next free `-2`, `-3`, … suffix, switches to it, and rewrites `config.md`'s `## GIT BRANCH` section), `approve-guard <feature>` (exit 0 only when every `inspector-review.md` finding is `scope: fix\|re-implement` and `status: fixed` and no deferred question is still open; else exit 1 and name the offending `IR-NNN`s and open `DQ-NNN`s). |
+| `auto.sh` | (v1.9.0) Auto-mode helper — the one tested home for the on/off check, the auto-answer audit trail, the `/mi-auto` switch, stacked-branch creation, and the stage-6 approve guard. Subcommands: `is-on` (1.19.0: exit 0 when the mode in force is auto or express — the active feature's pinned `feature-mode`, or for a pre-1.19.0 record the live `auto-mode`; between features the cycle's mode; no cycle / missing / unreadable = off), `answer "<prompt>" "<answer>" [--cmd <cmd>]` (prints `auto: <prompt> → <answer>`; appends an `auto-answer` ledger row; a ledger failure only warns), `switch on <brainstorming\|direct\|auto>\|off\|status` (`/mi-auto`'s backend; `on` requires the planning mode, stores it as `auto-planning-mode` and writes `express-mode=false`; `status` reports the cycle's auto switch alone; writes only top-level switches, and while a feature with a pinned mode is active adds the next-todo-item line), `express-switch [on\|off]` (1.19.0, `/mi-express`'s backend; the trimmed argument must be exactly `on`, `off` or empty, else it prints `usage: /mi-express [on\|off]` and exits 2; `on` writes `express-mode=true auto-mode=false`, `off` writes `express-mode=false`; logs an `express-mode-switch` ledger row after the write succeeds; `on` prints `express mode ON` and then the `auto_clear` note every time; empty prints the express state and, while a feature is active, its mode), `mode` (1.19.0, prints the mode in force — `default`, `auto` or `express`: the active feature's pinned `feature-mode`, or for a pre-1.19.0 record the live `auto-mode`; between features the cycle's mode; `default` with no cycle; read by `/mi-continue` Pre-flight Step 2A items 5 and 7 and Step 2B item 2.5), `planning-mode` (prints the stage-3 planning mode auto mode uses: `direct` whenever the mode in force is express, ahead of any pick; otherwise, while a feature is active, its own `planning-mode` when set, else `feature-planning-mode`, else `brainstorming` — a pre-1.19.0 record falls back to `auto-planning-mode`; between features, `auto-planning-mode`, else `brainstorming`), `create-branch <slug> <config.md>` (refuses on a dirty tracked tree, excluding the data root, exit 3; else creates `feat/<slug>` or the next free `-2`, `-3`, … suffix, switches to it, and rewrites `config.md`'s `## GIT BRANCH` section), `approve-guard <feature>` (exit 0 only when every `inspector-review.md` finding is `scope: fix\|re-implement` and `status: fixed` and no deferred question is still open; else exit 1 and name the offending `IR-NNN`s and open `DQ-NNN`s; express mode does not run it, 1.19.0). |
 | `pr-review.sh` | Drive `/mi-analyze-review`. Subcommands: `parse-url`, `new-session`, `fetch`, `canonicalize`, `count-marked`, `find-awaiting`, `list-actionable`, `normalize`, `set-status`, `post-reply`, `report-status`. |
 | `blueprint-review.sh` | Drive the three `/mi-blueprint-review*` commands (v1.2.0+; v1.5 refit; see §7.9). Subcommands: `resolve-reviewer` (v1.8.0; agent name → absolute path of its CLI wrapper, after checking the CLI works), `enumerate` (deterministic byte-offset computation from reviewer-supplied `{id, anchor_line, occurrence_index}`), `parse-findings` (extract `<!-- REVIEW-FINDING -->` blocks as JSON), `alloc-final-id` (lifetime-monotonic F-NNN allocator backed by `last-finding-id` frontmatter), `diff-drift` (heads-up diff against `summary.md` / `todo-list.md` after stage-2 review), `build-summary` (v1.5; deterministic ≤ 1500-token `review-history.md` summary for reviewer-session openers; truncation invariant protects every unresolved reportable severity — blocker/critical/high/medium — plus current-item-tied resolved findings, and drops oldest legacy low-severity unresolved first), `persist-findings` (v1.5; append new + flip earlier entries to resolved/dropped/deferred + recompute frontmatter counters; 1.15.0 `--items N --fixed N` records the run's reviewed-item and fixed-finding counts as `last-review-items` / `last-review-fixed`), `size-stat` (v1.6.10; `<body-lines> <items> <bytes>` with frontmatter and REVIEW-FINDING blocks excluded, for the Phase A → G growth report), `ledger … meta` (v1.6.10; run-scoped key/value so the size baseline survives across fresh Bash subshells). |
 | `codex-review.sh` | (v1.8.0; see §7.9 "Reviewer transport") Headless codex transport for the reviewer sub-agents. `open --effort R` starts a read-only `codex exec` session; `reply --thread ID --effort R` resumes it; `check` verifies the CLI. Prompt on stdin; prints `{"threadId", "content"}`; exit 3 = session not found. |

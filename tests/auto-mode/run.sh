@@ -2166,6 +2166,13 @@ if grep -q 'feature-mode' "$sb/$PF_REL"; then pre="key-present"
 else pre="$(is_express "$sb")/$(run_in "$sb" "$P" get feature-mode 2>/dev/null)"; fi
 [[ "$e|$au|$d|$pre" == "y|n|n|n/null" ]] && ok "$t" || ng "$t" "got $e|$au|$d|$pre"
 
+assert_contains "README: express skips the stage-5 review stop" README.md \
+  'There is no stage-5 review stop: the findings the tests and checks raised go straight to a `direct` fix session'
+assert_contains "project doc: express does not use the approve guard" docs/millwright-inspector-project.md \
+  'Express does not use `auto.sh approve-guard`'
+assert_contains "project doc: pause point 3 walks the open findings" docs/millwright-inspector-project.md \
+  'walks each finding of `review.sh list-open`, one per reply, using the review-finding row'
+
 # ---- end of tests --------------------------------------------------------------
 echo
 echo "auto-mode: $pass passed, $fail failed"
