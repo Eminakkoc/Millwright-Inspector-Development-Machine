@@ -4,7 +4,8 @@ import type { Register } from 'claude-code'
 // "**Recommended:** type ..."; auto mode: "auto: clear gate <gate> — type ...").
 // Claude Code does not run built-in commands for model text, so this hook runs
 // /clear itself when the turn ends, then /mi-continue, auto mode or not.
-const GATE = /type\s+`?\/clear`?\s*,?\s*then\s+`?\/mi-continue`?/i
+// "and then" counts too: a final message sometimes words the gate that way.
+const GATE = /type\s+`?\/clear`?\s*,?\s*(?:and\s+)?then\s+`?\/mi-continue`?/i
 const CONTINUE = 'millwright-inspector-development-machine:mi-continue'
 
 // Only the tail counts: an answer that quotes a gate and then goes on is not one.

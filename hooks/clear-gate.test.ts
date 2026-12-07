@@ -5,6 +5,8 @@ const MANUAL =
   'Blueprint for `x` approved. **Recommended:** type `/clear`, then `/mi-continue` to enter stage 3 with a fresh main context.'
 // What a turn really ended on (2026-10-20): the answer restated the gate line.
 const RESTATED = '`game-project` is complete and archived.\n\nNext step: type `/clear`, then `/mi-continue` to start `table-ui`.'
+// The stage-5-to-6 gate worded with "and then" (game-host-pending-work).
+const AND_THEN = 'Review session is ready. Type `/clear`, and then `/mi-continue` to start it with a fresh main context.'
 const QUOTED = 'The gate says: type /clear, then /mi-continue.\n' + 'Here is more explanation. '.repeat(80)
 const CONTINUE = 'millwright-inspector-development-machine:mi-continue'
 
@@ -24,6 +26,7 @@ for (const [name, answer, expected] of [
   ['auto gate clears, then continues', AUTO, ['clear', CONTINUE]],
   ['manual gate clears, then continues', MANUAL, ['clear', CONTINUE]],
   ['a restated gate clears, then continues', RESTATED, ['clear', CONTINUE]],
+  ['an "and then" gate clears, then continues', AND_THEN, ['clear', CONTINUE]],
   ['a quoted gate in a long answer does nothing', QUOTED, []],
   ['plain text does nothing', 'All done.', []],
 ] as const) {
