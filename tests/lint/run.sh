@@ -181,6 +181,35 @@ grep -qF '### 8.15 Delegation is part of the command contract' \
   docs/millwright-inspector-project.md || m="§8.15 missing from the project doc"
 report "project doc defines §8.15 (delegation contract)" "$m"
 
+# Every docs/*.md path the shipped files cite must exist. 10367fe folded seven
+# plans into the project doc and left ~57 pointers to them dangling, so a
+# command sent its reader to a file that was not there. Backticked paths may
+# contain spaces; bare paths may not.
+dangling_doc_refs() {
+  python3 - <<'PYEOF'
+import os, re, subprocess
+files = subprocess.run(
+    ["git", "ls-files", "commands", "agents", "templates", "scripts", "schemas", "hooks",
+     "README.md", "docs/sub-agent-return-contract.md"],
+    capture_output=True, text=True, check=True).stdout.split()
+ticked = re.compile(r"`(docs/[^`\n]+?\.md)")
+bare = re.compile(r"(?<![\w/`])(docs/[A-Za-z0-9_./-]+\.md)")
+out = []
+for path in files:
+    try:
+        text = open(path, encoding="utf-8").read()
+    except (UnicodeDecodeError, IsADirectoryError):
+        continue
+    for n, line in enumerate(text.split("\n"), 1):
+        for ref in set(ticked.findall(line)) | set(bare.findall(line)):
+            if "*" not in ref and not os.path.isfile(ref):  # a glob names no one file
+                out.append(f"{path}:{n}: {ref}")
+print("\n".join(out))
+PYEOF
+}
+m="$(dangling_doc_refs)"
+report "every docs/*.md path cited by shipped files exists" "$m"
+
 echo
 if [[ "$fail" -ne 0 ]]; then
   echo "rename lint guard FAILED — rename the tokens above to the inspector/mi names" >&2

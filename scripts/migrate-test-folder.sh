@@ -2,8 +2,8 @@
 # migrate-test-folder.sh — one-shot migration that moves manual-test artifacts
 # from each feature's implementation/ folder into a sibling test/ folder.
 #
-# Background: docs/manual-testing-folder/plan.md relocates the manual-test
-# plan, results, and rotated-plan-history into a new feature-permanent
+# Background: the manual-test plan, results, and rotated-plan-history moved
+# into a new feature-permanent
 # `test/` folder. After the code change ships, helpers and commands look
 # for the artifacts under test/, not implementation/ — so any in-flight
 # feature that already has files under implementation/ needs them moved

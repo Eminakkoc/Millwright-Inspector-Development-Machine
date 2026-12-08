@@ -14,9 +14,7 @@
 #       Cache key: (requirements-id, base-commit, HEAD-at-iteration-start).
 #       The current implementation regenerates unconditionally when the flag
 #       is set; a future optimization can add a no-op short-circuit when the
-#       cache key matches the prior refresh stamp. See
-#       `docs/context optimization/recommendations.md` § "Cache Key
-#       Specifications" → `review-context.md` body refresh.
+#       cache key matches the prior refresh stamp.
 #     Feature-test entry (no blueprints/current/requirements.md): there is
 #       no requirements-id to re-point to, so the frontmatter sync is a
 #       no-op for inspector-review.md, review-context.md, and

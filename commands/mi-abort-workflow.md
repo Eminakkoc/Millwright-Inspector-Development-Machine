@@ -120,7 +120,7 @@ Scope the revert to the active feature so other queued/in-flight features' todos
   diagrams inspector-review.md review-context.md change-summary.md grounding-report.md
 ```
 
-**`test/` is intentionally NOT deleted.** `workflow-stream/$active_feature/test/` (manual-test-plan.md, manual-test-results.md, manual-test-plan.history/, manual-test-results.history/, deferred-tests.md) is feature-permanent per `docs/manual-testing-folder/plan.md`. The next cycle on the same feature inherits the prior plan and runs the §4.1 cross-activation results auto-rotation on the next `/mi-manual-test-plan` invocation — that's the abort-retry-without-new-commits safety path, and it depends on the `test/` folder surviving abort.
+**`test/` is intentionally NOT deleted.** `workflow-stream/$active_feature/test/` (manual-test-plan.md, manual-test-results.md, manual-test-plan.history/, manual-test-results.history/, deferred-tests.md) is feature-permanent (`docs/millwright-inspector-project.md` §3.4). The next cycle on the same feature inherits the prior plan and runs the cross-activation results auto-rotation (`/mi-manual-test-plan` Step 1.2) on the next `/mi-manual-test-plan` invocation — that's the abort-retry-without-new-commits safety path, and it depends on the `test/` folder surviving abort.
 
 ### Step 5 — Update progress.md based on `drop_mode`
 

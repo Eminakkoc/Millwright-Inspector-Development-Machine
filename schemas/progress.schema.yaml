@@ -450,8 +450,7 @@ properties:
             description: >
               UUIDv4 minted at activate time and re-minted at reset.
               Cross-cycle discriminator for the manual-test sub-flow's
-              results-rotation guard (see docs/manual-testing-folder/plan.md
-              § 4.3). Optional — in-flight cycles activated before this
+              results-rotation guard. Optional — in-flight cycles activated before this
               field was introduced will be missing it; consumers must
               handle the missing value by treating it as "unknown cycle"
               (the guard treats missing/non-matching the same — rotate).

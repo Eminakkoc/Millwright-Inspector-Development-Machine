@@ -107,7 +107,7 @@ fi
 
 ### Branch A — pre-normalization results-file read
 
-**Step 0 — Cross-activation auto-rotation (§4.1 fallback).** Before any other check, apply the triple-AND prior-activation guard from `docs/manual-testing-folder/plan.md` § 4.1 in case the runner was reached without `/mi-manual-test-plan` having fired first:
+**Step 0 — Cross-activation auto-rotation (fallback).** Before any other check, apply the triple-AND prior-activation guard (the one `/mi-manual-test-plan` Step 1.2 runs) in case the runner was reached without `/mi-manual-test-plan` having fired first:
 
 ```bash
 plan_path="$("$CLAUDE_PLUGIN_ROOT/scripts/blueprints.sh" manual-test-plan-path "$active_feature")"
@@ -169,7 +169,7 @@ case (sub-flow, manual-test-state):
 
 #### Step 1 — Resolve the results file
 
-Render from `templates/manual-test-results.md.tmpl` if absent. The template includes `feature`, `plan-id` (copied from the current plan's `id`), `seed-family-id` (copied from the current plan's stable `seed-family-id`), `generated-in-activation` (copied from the current plan's `generated-in-activation`, NOT re-read from `progress.md` — preserves the "this run belongs to the plan it was rendered against" invariant; see `docs/manual-testing-folder/plan.md` § 4.3), `state: in-progress`, `current-scenario: null`, counts, `started-at: <timestamp>`, `finished-at: null`. If present, read its frontmatter — it tells us where to resume.
+Render from `templates/manual-test-results.md.tmpl` if absent. The template includes `feature`, `plan-id` (copied from the current plan's `id`), `seed-family-id` (copied from the current plan's stable `seed-family-id`), `generated-in-activation` (copied from the current plan's `generated-in-activation`, NOT re-read from `progress.md` — preserves the "this run belongs to the plan it was rendered against" invariant), `state: in-progress`, `current-scenario: null`, counts, `started-at: <timestamp>`, `finished-at: null`. If present, read its frontmatter — it tells us where to resume.
 
 **Render through the helper — do not hand-write the frontmatter.** `frontmatter.sh init` runs the file through `mi_render_template`, which YAML-encodes every frontmatter substitution: the timestamp comes out quoted (unquoted, YAML would auto-type it as a datetime rather than the `type: string` the schema declares) and the file is schema-validated at write time. `TOTAL` takes the `!RAW!` sentinel because `total` is an integer and the default encoding would quote it into a string.
 

@@ -62,7 +62,7 @@ When adding a new delegated stage, copy the "Required return shape" block from `
 
 ## Side-quest variant
 
-The `/mi-sidequest` slash command spawns one of two side-quest sub-agents (`agents/sidequest-reader.md`, `agents/sidequest-writer.md`) and uses a slight extension of the contract: two extra blocks (`Answer:` and `Continuity summary:`) at the top of the return, plus two distinct first-line sentinels (`NEEDS_ESCALATION:` for tier escalation, `WRITE_REQUIRED:` reader-only). The standard fields below the extras are unchanged — `Artifacts changed:` and `Commits:` still appear with empty bullet lists where applicable. The canonical definition lives in the "Side-quest additions" section of `templates/sub-agent-return.md.tmpl`; the side-quest design plan is `docs/side-quest/plan.md`.
+The `/mi-sidequest` slash command spawns one of two side-quest sub-agents (`agents/sidequest-reader.md`, `agents/sidequest-writer.md`) and uses a slight extension of the contract: two extra blocks (`Answer:` and `Continuity summary:`) at the top of the return, plus two distinct first-line sentinels (`NEEDS_ESCALATION:` for tier escalation, `WRITE_REQUIRED:` reader-only). The standard fields below the extras are unchanged — `Artifacts changed:` and `Commits:` still appear with empty bullet lists where applicable. The canonical definition lives in the "Side-quest additions" section of `templates/sub-agent-return.md.tmpl`; the side-quest design is `docs/millwright-inspector-project.md` §7.7.
 
 ## Quick checklist for prompt authors
 
@@ -118,5 +118,4 @@ payload should follow this same shape.
 ## Related
 
 - `templates/sub-agent-return.md.tmpl` — canonical template (source of truth)
-- `docs/context optimization/recommendations.md` — full optimization specification
-- `docs/context optimization/implementation-plan.md` — Phase 0.1 introduces this contract; subsequent phases bind it at each call site
+- `docs/millwright-inspector-project.md` §8.13 — main-read budget gates by stage, the reason sub-agents return this contract

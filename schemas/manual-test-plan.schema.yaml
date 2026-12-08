@@ -69,8 +69,7 @@ properties:
       plan was rendered. Read by /mi-manual-test-plan Step 1 and
       /mi-manual-test-run Branch A pre-normalization as the cross-cycle
       discriminator that decides whether a surviving manual-test-results.md
-      belongs to the current activation or a prior one. See
-      docs/manual-testing-folder/plan.md § 4.3 for the full mechanism.
+      belongs to the current activation or a prior one.
   requirements-id:
     type: string
     pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"

@@ -154,7 +154,7 @@ check_repo_file() {
   if [[ -e "$target" ]]; then
     record "$name" env "$required" true "$relpath" '{}'
   else
-    record "$name" env "$required" false "" "$(printf '{"any": "missing %s — implement docs/manual-testing/plan.md or restore from git history"}' "$relpath")"
+    record "$name" env "$required" false "" "$(printf '{"any": "missing %s — reinstall the plugin or restore it from git history"}' "$relpath")"
   fi
 }
 
@@ -168,7 +168,7 @@ check_review_sh_subcommand() {
   if grep -qE "^  ${sub}\\)" "${MI_PLUGIN_ROOT}/scripts/review.sh" 2>/dev/null; then
     record "review.sh:${sub}" env "$required" true "scripts/review.sh" '{}'
   else
-    record "review.sh:${sub}" env "$required" false "" "$(printf '{"any": "review.sh missing subcommand %s — implement docs/manual-testing/plan.md § 3.7"}' "$sub")"
+    record "review.sh:${sub}" env "$required" false "" "$(printf '{"any": "review.sh missing subcommand %s — reinstall the plugin"}' "$sub")"
   fi
 }
 
@@ -182,7 +182,7 @@ check_progress_schema_field() {
   if grep -qE "$pattern" "${MI_PLUGIN_ROOT}/schemas/progress.schema.yaml" 2>/dev/null; then
     record "$name" env "$required" true "schemas/progress.schema.yaml" '{}'
   else
-    record "$name" env "$required" false "" "$(printf '{"any": "schemas/progress.schema.yaml missing %s — implement docs/manual-testing/plan.md § 1.2-1.3"}' "$name")"
+    record "$name" env "$required" false "" "$(printf '{"any": "schemas/progress.schema.yaml missing %s — reinstall the plugin"}' "$name")"
   fi
 }
 
@@ -194,7 +194,7 @@ check_review_sh_field_re() {
   if grep -qE "severity\|scope\|status\|source\|seed-id\|details\|fix-note" "${MI_PLUGIN_ROOT}/scripts/review.sh" 2>/dev/null; then
     record "review.sh:FIELD_RE" env true true "extended" '{}'
   else
-    record "review.sh:FIELD_RE" env true false "" '{"any": "review.sh FIELD_RE missing source/seed-id extension — implement docs/manual-testing/plan.md § 3.7.3 (canonicalize will silently corrupt auto-seeded blocks without it)"}'
+    record "review.sh:FIELD_RE" env true false "" '{"any": "review.sh FIELD_RE missing source/seed-id extension — reinstall the plugin (canonicalize will silently corrupt auto-seeded blocks without it)"}'
   fi
 }
 
@@ -494,7 +494,7 @@ for s in brainstorming writing-plans executing-plans subagent-driven-development
   check_skill_local_or_plugin "$s" true
 done
 
-# REQUIRED manual-testing feature artifacts (stage-5 sub-flow per docs/manual-testing/plan.md).
+# REQUIRED manual-testing feature artifacts (the stage-5 sub-flow).
 # These are repo artifacts the manual-testing implementation creates; they must be present for
 # /mi-manual-test-plan and /mi-manual-test-run to function. Missing pieces surface as clear
 # named checks rather than as cryptic runtime errors.
@@ -509,7 +509,7 @@ check_progress_schema_field "schema:sub-flow=manual-testing"   "manual-testing" 
 check_progress_schema_field "schema:manual-test-state"          "^          manual-test-state:"          true
 check_progress_schema_field "schema:manual-test-failure-policy" "^          manual-test-failure-policy:" true
 # activation-id field on active block — cross-activation discriminator for the
-# stage-5 manual-test results-rotation guard (docs/manual-testing-folder/plan.md § 4.3).
+# stage-5 manual-test results-rotation guard.
 check_progress_schema_field "schema:activation-id"              "^          activation-id:"              true
 
 # Verify review.sh has the new subcommands and the FIELD_RE extension.
@@ -523,7 +523,7 @@ for sub in manual-test-plan-path manual-test-results-path manual-test-plan-rotat
   if grep -qE "^  ${sub}\\)" "${MI_PLUGIN_ROOT}/scripts/blueprints.sh" 2>/dev/null; then
     record "blueprints.sh:${sub}" env true true "scripts/blueprints.sh" '{}'
   else
-    record "blueprints.sh:${sub}" env true false "" "$(printf '{"any": "blueprints.sh missing subcommand %s — implement docs/manual-testing/plan.md § 3.6"}' "$sub")"
+    record "blueprints.sh:${sub}" env true false "" "$(printf '{"any": "blueprints.sh missing subcommand %s — reinstall the plugin"}' "$sub")"
   fi
 done
 

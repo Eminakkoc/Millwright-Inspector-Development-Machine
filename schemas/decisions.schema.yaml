@@ -6,8 +6,7 @@ description: >
   and constraints captured during inspector ↔ millwright Q&A that aren't
   reflected in requirements.md, config.md, or inspector-review.md. Lives at
   the root of workflow-stream/<feature>/ (NOT inside blueprints/current/);
-  excluded from history rotation by design (per docs/clear-points/plan.md
-  §9.2) so it persists for the feature's lifetime and accumulates across
+  excluded from history rotation by design so it persists for the feature's lifetime and accumulates across
   blueprint regenerations. Read by mi-plan-implementation Step 3.5
   (folds into primer.md), /mi-review Step 2.5 (folds into review-context.md),
   and /mi-update-blueprint regen (folds into requirements.md Non-goals

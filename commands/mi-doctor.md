@@ -130,7 +130,7 @@ Manual-testing feature (stage-5 sub-flow):
   ✓ blueprints.sh:manual-test-plan-rotate
 ```
 
-The "Manual-testing feature" group records the artifacts and script subcommands that `/mi-manual-test-plan` and `/mi-manual-test-run` depend on (per `docs/manual-testing/plan.md` § 3.8). Detection is in `scripts/doctor.sh`; this command does not duplicate the logic — it only renders the JSON `record` output. Missing items here surface as clear named checks instead of cryptic runtime errors at first invocation. The highest-risk silent-failure is `review.sh:FIELD_RE` — without the `source`/`seed-id` extension, `canonicalize` would corrupt auto-seeded blocks (the new fields would look like freeform paragraphs and break IR_HEAD_RE boundaries).
+The "Manual-testing feature" group records the artifacts and script subcommands that `/mi-manual-test-plan` and `/mi-manual-test-run` depend on. Detection is in `scripts/doctor.sh`; this command does not duplicate the logic — it only renders the JSON `record` output. Missing items here surface as clear named checks instead of cryptic runtime errors at first invocation. The highest-risk silent-failure is `review.sh:FIELD_RE` — without the `source`/`seed-id` extension, `canonicalize` would corrupt auto-seeded blocks (the new fields would look like freeform paragraphs and break IR_HEAD_RE boundaries).
 
 ### Step 3 — If `status == "ok"` — done
 

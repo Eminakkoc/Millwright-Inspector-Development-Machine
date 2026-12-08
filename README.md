@@ -87,7 +87,7 @@ The command writes a small wrapper at `.claude/mi-stage-info-bar.sh` (with the p
 
 `/mi-sidequest "<question>"` runs a mid-workflow question or small ask in an isolated sub-agent context so the question does not leak into the main orchestrator's context. The sub-agent reads workflow state from `progress.md` at spawn, classifies the question into one of three effort budgets (`quick` / `standard` / `deep`), and returns a focused answer plus a one-line continuity summary that main retains. Add `--write` to invoke the writable variant if the side-quest needs to edit source files — workflow artifacts under the resolved `data_root` remain read-only regardless. Refuses outside an active workflow.
 
-Use this when you'd otherwise ask a multi-file question or request a small fix mid-stage and don't want the exploration footprint to accumulate in main's context for the rest of the cycle. Complements the clear-point gates (which flush context at stage boundaries) by handling the *between-gate* exploration cost. See [`docs/side-quest/plan.md`](./docs/side-quest/plan.md) for the design.
+Use this when you'd otherwise ask a multi-file question or request a small fix mid-stage and don't want the exploration footprint to accumulate in main's context for the rest of the cycle. Complements the clear-point gates (which flush context at stage boundaries) by handling the *between-gate* exploration cost. See [`docs/millwright-inspector-project.md`](./docs/millwright-inspector-project.md) §7.7 for the design.
 
 ## How to use
 

@@ -272,7 +272,7 @@ PYEOF
 
   If `decisions.md` is absent OR every stage section is still placeholder-only (no real bullets), leave the `_(none recorded)_` placeholder untouched. **Do NOT delete the `## Decisions` heading itself** — the chain reads it positionally; an absent heading would be a different signal than "heading present, no decisions."
 
-  This fold-in is **mandatory**, not optional: it is the only path by which verbal scope decisions reach the brainstorming chain (and `direct` mode), because `decisions.md` is intentionally excluded from the post-clear rehydration set (per `docs/clear-points/plan.md` §5.3, §9.3). Skipping the fold-in silently strands those decisions.
+  This fold-in is **mandatory**, not optional: it is the only path by which verbal scope decisions reach the brainstorming chain (and `direct` mode), because `decisions.md` is intentionally excluded from the post-clear rehydration set. Skipping the fold-in silently strands those decisions.
 
 The `## Execution-mode hints` section is template-emitted (Phase 5.3) and does not need editing — it carries the concrete thresholds for `subagent-driven-development` and `direct` mode that the chain reads when deciding execution.
 

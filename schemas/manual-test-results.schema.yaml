@@ -62,8 +62,7 @@ properties:
       rotation guard at /mi-manual-test-plan Step 1 and
       /mi-manual-test-run Branch A pre-normalization compares this
       value against `progress.md.active.activation-id` — mismatch means
-      "results belong to a prior activation, rotate them." See
-      docs/manual-testing-folder/plan.md § 4.3.
+      "results belong to a prior activation, rotate them."
   state:
     type: string
     enum: [in-progress, complete]

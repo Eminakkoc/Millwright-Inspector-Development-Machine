@@ -662,7 +662,7 @@ PYEOF
     # Leaves manual-test-plan.md and manual-test-plan.history/ untouched.
     # Used by /mi-manual-test-plan Step 1 and /mi-manual-test-run Branch A
     # to auto-rotate a prior-activation results file out of the way at the
-    # start of a new cycle (see docs/manual-testing-folder/plan.md § 4.1).
+    # start of a new cycle.
     # Non-fatal when the file is absent (prints info to stderr, exits 0).
     feature="${1:?feature required}"
     test_dir="$(mi_test_dir "$feature")"

@@ -395,7 +395,7 @@ blocking gate lives on the feature-test entry (`/mi-continue`, Gate 1).
 
 **For a feature-test entry (`ft_mode=1`):** none of this runs. There is no `history/v${version}/` — Step 4 skipped rotation — so there is no archive directory to move artifacts into. `implementation/` and `test/` both stay exactly where they are; do not go looking for an archived copy under `blueprints/history/` for this folder.
 
-**Manual-test artifacts are NOT archived here.** Per `docs/manual-testing-folder/plan.md`, `workflow-stream/<feature>/test/` is **feature-permanent** — it survives stage 8 alongside `decisions.md` so the next cycle on the same feature can reuse the prior plan and inherit its `seed-family-id` for cross-cycle seed idempotency. The `test/` folder is intentionally absent from the archive loop below.
+**Manual-test artifacts are NOT archived here.** `workflow-stream/<feature>/test/` is **feature-permanent** (`docs/millwright-inspector-project.md` §3.4) — it survives stage 8 alongside `decisions.md` so the next cycle on the same feature can reuse the prior plan and inherit its `seed-family-id` for cross-cycle seed idempotency. The `test/` folder is intentionally absent from the archive loop below.
 
 ```bash
 if [[ "${branch_route:-III}" == "III" || "${branch_route:-}" == "0a" || "${branch_route:-}" == "II" ]]; then
@@ -425,7 +425,7 @@ if [[ "${branch_route:-III}" == "III" || "${branch_route:-}" == "0a" || "${branc
     # Manual-test artifacts (manual-test-plan.md, manual-test-results.md,
     # manual-test-plan.history/, manual-test-results.history/) live under
     # the sibling `test/` folder, which is feature-permanent and NOT
-    # archived here. See docs/manual-testing-folder/plan.md.
+    # archived here.
     for artifact in inspector-review.md review-context.md change-summary.md grounding-report.md blueprint-lessons.md; do
       [[ -e "$impl_dir/$artifact" ]] && mv -n "$impl_dir/$artifact" "$archive_dir/$artifact"
     done
@@ -537,13 +537,13 @@ next="$(printf '%s\n' "$remaining" | head -1)"
 
 #### Step 7.1 — Final `decisions.md` write-check on the just-finished feature
 
-Per `docs/clear-points/plan.md` §3.2 and §5.2 (mi-complete-workflow section), this is the **last chance** to capture verbal decisions about feature `$active_feature` before main context gets cleared at the gate (Step 7.2 below). The file itself stays at `workflow-stream/$active_feature/decisions.md` permanently per §9.2 — it's NOT rotated into history — but anything not yet WRITTEN to it before the clear is gone.
+This is the **last chance** to capture verbal decisions about feature `$active_feature` before main context gets cleared at the gate (Step 7.2 below). The file itself stays at `workflow-stream/$active_feature/decisions.md` permanently — it's NOT rotated into history — but anything not yet WRITTEN to it before the clear is gone.
 
 Review the last several turns of conversation for instructions, scope decisions, or constraints about feature `$active_feature` that aren't captured verbatim in its blueprint or `inspector-review.md`. Append them as bullets to the relevant `## Stage <N>` section of `$data_root/workflow-stream/$active_feature/decisions.md`. If the file doesn't exist (no decisions ever recorded for this feature), skip — there's nothing to capture and creating an empty file adds noise.
 
 #### Step 7.2 — Clear-point gate (`stage-8-to-2`)
 
-Per `docs/clear-points/plan.md` §3.2, recommend a `/clear` between feature A's completion and feature B's activation. Unlike the `stage-2-to-3` and `stage-5-to-6` gates, this one needs **no persistence flag** — the post-clear state (`active=null`, queue non-empty) only happens once per feature transition by construction (`mi-apply-impact` immediately repopulates `active`), so the dispatcher cannot accidentally re-prompt.
+Recommend a `/clear` between feature A's completion and feature B's activation. Unlike the `stage-2-to-3` and `stage-5-to-6` gates, this one needs **no persistence flag** — the post-clear state (`active=null`, queue non-empty) only happens once per feature transition by construction (`mi-apply-impact` immediately repopulates `active`), so the dispatcher cannot accidentally re-prompt.
 
 ```bash
 "$CLAUDE_PLUGIN_ROOT/scripts/ledger.sh" append \

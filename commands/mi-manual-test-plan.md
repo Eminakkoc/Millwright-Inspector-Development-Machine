@@ -11,9 +11,9 @@ argument-hint: "[--from-resume] [--force [--new-seed-family]] [--discard-existin
 
 Stage-5 manual-test plan generator. Reads the active feature's blueprint + change-summary + a codebase scan, renders `workflow-stream/<feature>/test/manual-test-plan.md`, then offers to start the per-scenario run via `/mi-manual-test-run`. The plan is one of the most important artifacts in the workflow — Step 5's depth & coverage bar is mandatory: enumerate every scenario the implementation surface supports (happy paths, edge cases, error paths, idempotency, regression seams, non-goal boundaries), not a happy-path sketch. Auto-fired by `/mi-continue`'s Resume Step 7 when the inspector answers `y` to the stage-5 hand-off prompt; also invocable directly during stage 5 if the inspector wants to (re)generate.
 
-The plan + results files live under a feature-permanent `test/` folder — they survive `/mi-complete-workflow` and `/mi-abort-workflow` so the next cycle on the same feature can reuse them. See `docs/manual-testing-folder/plan.md` for the lifecycle.
+The plan + results files live under a feature-permanent `test/` folder — they survive `/mi-complete-workflow` and `/mi-abort-workflow` so the next cycle on the same feature can reuse them. See `docs/millwright-inspector-project.md` §3.4 for the lifecycle.
 
-The manual-test phase is a **sub-flow on stage 5** (sub-flow value `manual-testing`), not a new stage number — see `docs/manual-testing/plan.md` § 1 for the rationale.
+The manual-test phase is a **sub-flow on stage 5** (sub-flow value `manual-testing`), not a new stage number — see `docs/millwright-inspector-project.md` §7.5.
 
 ## Invocation
 
@@ -62,8 +62,7 @@ fi
 **Step 1.0 — Activation-id backfill (one-shot for in-flight cycles).**
 Cycles activated before `progress.md.active.activation-id` was introduced
 have a missing field. Read it; if missing, mint and store one. The
-`set` helper allows the missing → set transition exactly once (see
-`docs/manual-testing-folder/plan.md` § 4.3 "compatibility").
+`set` helper allows the missing → set transition exactly once.
 
 ```bash
 activation_id="$("$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get activation-id 2>/dev/null || echo "")"
@@ -233,7 +232,7 @@ Branch on `(--from-resume, --force, mismatch)`:
   - On `n`: set `freshness_forced_regen=false`. Fall through to Step 2 unchanged; the user-typed `n` here is them explicitly opting into the stale plan.
   - On `c`: exit 0 with `progress.md` byte-identical. (No filesystem rotation either — the gate is read-only against the plan.)
 
-This gate is placed at Step 1.5 (not Step 3) because Step 2's "Existing plan present, `--from-resume` without `--force`" branch (below) jumps directly to Step 7, bypassing Steps 3–6. A gate placed at Step 3 would never fire on that branch — the very path most likely to encounter a stale plan from a prior activation. See `docs/manual-testing-folder/plan.md` § 4.2 for the full rationale.
+This gate is placed at Step 1.5 (not Step 3) because Step 2's "Existing plan present, `--from-resume` without `--force`" branch (below) jumps directly to Step 7, bypassing Steps 3–6. A gate placed at Step 3 would never fire on that branch — the very path most likely to encounter a stale plan from a prior activation.
 
 ### Step 2 — Prompt the inspector (y/n)
 
@@ -631,6 +630,6 @@ If you'd rather start the services yourself, that is still available — type `/
 - **Manual invocability:** the inspector can type `/mi-manual-test-plan` directly during stage 5. Direct invocation does NOT pass `--from-resume`, so the step 2 y/n prompt fires normally. If no plan exists, answering `n` marks the phase skipped. If a plan already exists, answering `n` is intentionally a no-op that leaves the plan file and state unchanged; use `--discard-existing` for the explicit "delete/rotate this plan and mark the phase skipped" path.
 - **`--from-resume` flag.** The flag is mutually compatible with `--force` and `--new-seed-family`; passing all three is well-defined (force a re-run from a terminal state without re-prompting and reset the seed family). Has no effect on step 7's "perform now?" prompt — that's a separate decision (generate/available vs. run).
 - **Change-summary regeneration is owned by `/mi-draw-diagrams`** (or `/mi-generate-implementation-diagrams`). This skill only gates on freshness; it never regenerates change-summary itself.
-- **Single-owner discipline for auto-seeding:** this skill does NOT touch `inspector-review.md`. Auto-seeding belongs to `/mi-manual-test-run`. See `docs/manual-testing/plan.md` § 2.2 "Auto-seed ownership recap".
+- **Single-owner discipline for auto-seeding:** this skill does NOT touch `inspector-review.md`. Auto-seeding belongs to `/mi-manual-test-run`.
 
-See `docs/manual-testing/plan.md` § 2.1 for the full design rationale.
+See `docs/millwright-inspector-project.md` §7.5 for how the manual-testing sub-flow fits the workflow.

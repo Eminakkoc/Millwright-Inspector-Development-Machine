@@ -548,7 +548,7 @@ kvs = sys.argv[3:]
 IMMUTABLE = {'worktree-path', 'git-common-dir', 'git-worktree-dir'}
 # `activation-id` is immutable after activate, BUT a missing→set transition
 # is allowed exactly once (the backfill path for cycles activated before the
-# field existed — see docs/manual-testing-folder/plan.md § 4.3).
+# field existed).
 CONDITIONALLY_IMMUTABLE = {'activation-id'}
 
 # Read existing state first so the conditional-immutability check can see it.

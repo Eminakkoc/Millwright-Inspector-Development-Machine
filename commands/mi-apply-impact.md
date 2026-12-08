@@ -398,7 +398,7 @@ Do NOT call `progress.sh advance` here — `progress.sh activate` (Step 1) alrea
 
 #### Step 3.1 — Compute the stage-3 effort suggestion (soft, conditional)
 
-The brainstorming chain at stage 3 runs in this main session and makes design decisions the rest of the cycle depends on. When this cycle has design-heavy signals, surface a soft suggestion to bump effort to `xhigh` before the inspector types `/mi-continue`. See `docs/sub-agent-profiles/plan.md` § "Main session sizing — stage 3 effort suggestion" for the rationale.
+The brainstorming chain at stage 3 runs in this main session and makes design decisions the rest of the cycle depends on. When this cycle has design-heavy signals, surface a soft suggestion to bump effort to `xhigh` before the inspector types `/mi-continue`.
 
 The suggestion is one-way (the millwright cannot read the current effort level), non-blocking, and fires at most once per feature cycle.
 

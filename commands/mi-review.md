@@ -45,7 +45,7 @@ open_ids="$("$CLAUDE_PLUGIN_ROOT/scripts/review.sh" list-open "$active_feature")
 
 ### Step 1.5 — Clear-point gate (`stage-5-to-6`)
 
-Per `docs/clear-points/plan.md` §3.3 / §5.2, this step offers the inspector a `/clear` between stage-5 findings authoring and the stage-6 review session. The gate fires at most once per feature: on first entry it prints the recommendation and halts; on re-entry (whether the inspector cleared or skipped) it proceeds. It only arms while `current-stage` is still 5 — stage-6 re-launches of `/mi-review` (review-loop blueprint rotations, mid-review re-entry) and features activated before the gate shipped skip it silently.
+This step offers the inspector a `/clear` between stage-5 findings authoring and the stage-6 review session. The gate fires at most once per feature: on first entry it prints the recommendation and halts; on re-entry (whether the inspector cleared or skipped) it proceeds. It only arms while `current-stage` is still 5 — stage-6 re-launches of `/mi-review` (review-loop blueprint rotations, mid-review re-entry) and features activated before the gate shipped skip it silently.
 
 ```bash
 current_stage="$("$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get current-stage)"
@@ -60,7 +60,7 @@ fi
 
 #### Step 1.5a — `decisions.md` write-check (always runs)
 
-Before the gate decides, ensure any verbal decisions from the recent stage-5 conversation (manual-test run, findings Q&A, canonicalization overrides) have been persisted to `decisions.md`. This is mandatory: if the inspector clears on the strength of the recommendation (Step 1.5b), anything not in `decisions.md` is **lost** — the file is the only conversational carrier that survives the clear (per `docs/clear-points/plan.md` §4 prerequisites), and Step 2.5 folds it into `review-context.md` where the review sub-agents can see it.
+Before the gate decides, ensure any verbal decisions from the recent stage-5 conversation (manual-test run, findings Q&A, canonicalization overrides) have been persisted to `decisions.md`. This is mandatory: if the inspector clears on the strength of the recommendation (Step 1.5b), anything not in `decisions.md` is **lost** — the file is the only conversational carrier that survives the clear, and Step 2.5 folds it into `review-context.md` where the review sub-agents can see it.
 
 Review the last several turns of the conversation. If they contain instructions, scope decisions, or constraints that are NOT captured in `inspector-review.md` IR blocks / `test/manual-test-results.md` / `requirements.md` / `config.md`, summarize them as bullets in `$data_root/workflow-stream/$active_feature/decisions.md` under the `## Stage 5 — Findings canonicalization` section.
 
@@ -129,7 +129,7 @@ Fall through to Step 2.
 
 **If `gate_state=not-armed` (stage-6 re-launch):** fall through to Step 2 with no ledger rows — the gate transition already happened (or predates the gate on a mid-flight feature); re-launches are not resumes.
 
-We **cannot** distinguish "took the clear" from "skipped the clear" — both produce the same persisted state (the `clear-recommendations` array contains `stage-5-to-6` either way). Per `docs/clear-points/plan.md` §6.5 and §5.4, this is fine functionally; telemetry honestly records `clear-offered` and `post-offer-resume` only, never a fake `clear-taken`.
+We **cannot** distinguish "took the clear" from "skipped the clear" — both produce the same persisted state (the `clear-recommendations` array contains `stage-5-to-6` either way). This is fine functionally; telemetry honestly records `clear-offered` and `post-offer-resume` only, never a fake `clear-taken`.
 
 ### Step 2 — Mark sub-flow
 
@@ -205,7 +205,7 @@ Then fill the body via `Edit`, following the template's section guide:
 
   Brainstorming sub-agents reading `review-context.md` get the manual-test signal in their first read with up-to-date IR citations, without main needing to re-narrate.
 
-- **`## Decisions`** — folded from `$data_root/workflow-stream/$active_feature/decisions.md` (per `docs/clear-points/plan.md` §5.2 mi-review section, §10 step 4b). Per-iteration review sub-agents read `review-context.md` as their primary context source — this fold-in is the **only path** by which feature-scoped decisions reach them. Without it, a `stage-5-to-6` clear (or any decision written between stages 5 and 6) would silently strand decisions outside the sub-agents' view.
+- **`## Decisions`** — folded from `$data_root/workflow-stream/$active_feature/decisions.md`. Per-iteration review sub-agents read `review-context.md` as their primary context source — this fold-in is the **only path** by which feature-scoped decisions reach them. Without it, a `stage-5-to-6` clear (or any decision written between stages 5 and 6) would silently strand decisions outside the sub-agents' view.
 
   Same body extraction recipe as `mi-plan-implementation` Step 3.5:
 

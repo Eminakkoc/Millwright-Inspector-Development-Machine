@@ -31,7 +31,7 @@
 # the docs confirm Claude Code does not expand that variable inside
 # statusLine.command.
 #
-# Design reference: docs/stage-info-bar/plan.md.
+# Design reference: docs/millwright-inspector-project.md §8.5.
 
 set -euo pipefail
 

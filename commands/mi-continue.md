@@ -430,7 +430,7 @@ Reached when the inspector has just finished marking items (`[x] TODO` lines exi
    entry silently renames itself to `<name>-2`. Early creation makes the folder always
    present, which turns that latent rename into a certain one unless this call is here.
 
-4. **Derive cross-feature ordering signals — journal-first, code-aware as fallback.** Replaces the prior unconditional codebase scan (which violated the "intake stages don't read code" invariant — see `docs/context optimization/recommendations.md` § "Issue 1"). Skip the whole step when there's only one feature in the queue.
+4. **Derive cross-feature ordering signals — journal-first, code-aware as fallback.** Replaces the prior unconditional codebase scan (which violated the "intake stages don't read code" invariant). Skip the whole step when there's only one feature in the queue.
 
    **Exclude `$ft_name` from every part of this step** — from the journal-only proposal, from the ambiguity heuristic, and from the feature list passed to the `dependency-mapper` sub-agent. The feature-test entry has no code to scan and its position is fixed by the pin, so including it would spend sub-agent reads searching for a feature that does not exist yet.
 
@@ -781,7 +781,7 @@ The trailing pathspec keeps any other staged file staged and out of this commit.
 
 ### Approve Step 2 — Clear-point gate (`stage-2-to-3`)
 
-Per `docs/clear-points/plan.md` §3.1 / §5.2, this step offers the inspector a `/clear` between stage-2 blueprint approval and stage-3 implementation entry. The gate fires at most once per feature: on first entry it prints the recommendation and halts; on re-entry (whether the inspector cleared or skipped) it proceeds.
+This step offers the inspector a `/clear` between stage-2 blueprint approval and stage-3 implementation entry. The gate fires at most once per feature: on first entry it prints the recommendation and halts; on re-entry (whether the inspector cleared or skipped) it proceeds.
 
 ```bash
 data_root="$("$CLAUDE_PLUGIN_ROOT/scripts/data-root.sh")"
@@ -795,7 +795,7 @@ fi
 
 #### Step 2a — `decisions.md` write-check (always runs)
 
-Before the gate decides, ensure any verbal scope decisions from the recent stage-2 Q&A have been persisted to `decisions.md`. This is mandatory: if the inspector cleared on the strength of the recommendation (Step 2b), anything not in `decisions.md` is **lost** — the file is the only thing that survives the clear (per `docs/clear-points/plan.md` §4 prerequisites).
+Before the gate decides, ensure any verbal scope decisions from the recent stage-2 Q&A have been persisted to `decisions.md`. This is mandatory: if the inspector cleared on the strength of the recommendation (Step 2b), anything not in `decisions.md` is **lost** — the file is the only thing that survives the clear.
 
 Review the last several turns of the conversation. If they contain instructions, scope decisions, or constraints that are NOT captured verbatim in `requirements.md` / `config.md` / `inspector-review.md`, summarize them as bullets in `$data_root/workflow-stream/$active_feature/decisions.md` under the `## Stage 2 — Blueprint approval` section.
 
@@ -861,11 +861,11 @@ Then exit. The inspector's next `/mi-continue` re-enters this handler with `gate
 
 Fall through to Step 3.
 
-We **cannot** distinguish "took the clear" from "skipped the clear" — both produce the same persisted state (the `clear-recommendations` array contains `stage-2-to-3` either way). Per `docs/clear-points/plan.md` §6.5 and §5.4, this is fine functionally; telemetry honestly records `clear-offered` and `post-offer-resume` only, never a fake `clear-taken`.
+We **cannot** distinguish "took the clear" from "skipped the clear" — both produce the same persisted state (the `clear-recommendations` array contains `stage-2-to-3` either way). This is fine functionally; telemetry honestly records `clear-offered` and `post-offer-resume` only, never a fake `clear-taken`.
 
 ### Approve Step 3 — Auto-fire `/mi-plan-implementation`
 
-`/mi-plan-implementation` handles its own preconditions: branch validation against `config.md`'s `## GIT BRANCH`, todo promotion (PENDING → IMPLEMENTING), `base-commit` capture, primer composition (which folds in `decisions.md` per Step 3.5 — see `docs/clear-points/plan.md` §9.3), planning-mode prompt, and chain launch.
+`/mi-plan-implementation` handles its own preconditions: branch validation against `config.md`'s `## GIT BRANCH`, todo promotion (PENDING → IMPLEMENTING), `base-commit` capture, primer composition (which folds in `decisions.md` per its Step 3.5), planning-mode prompt, and chain launch.
 
 ```bash
 /mi-plan-implementation
@@ -1521,7 +1521,7 @@ fi
 
 **The Inspector Handler must NOT mutate `inspector-review.md` because of manual-test results.** By the time this handler runs, `/mi-manual-test-run` has already either run the auto-seed loop (possibly leaving some failed scenarios unseeded if the inspector picked `skip` on per-IR prompts) or recorded `failure-policy=manual` and written nothing. Seeded failures are already-canonical `### IR-NNN` blocks. The handler must not auto-seed, reopen, reclassify, or rewrite seeded IR blocks based on `manual-test-results.md`.
 
-The existing canonicalization pass at Step 1.5 below remains allowed to mutate `inspector-review.md` for **inspector-authored free-form review text** — that is a separate legacy behavior and not a manual-test write path. Idempotency for seeded blocks is enforced durably by the `- seed-id:` field on each auto-seeded IR-NNN block (`/mi-manual-test-run`'s single-owner discipline; see `docs/manual-testing/plan.md` § 2.2 "Auto-seed ownership recap").
+The existing canonicalization pass at Step 1.5 below remains allowed to mutate `inspector-review.md` for **inspector-authored free-form review text** — that is a separate legacy behavior and not a manual-test write path. Idempotency for seeded blocks is enforced durably by the `- seed-id:` field on each auto-seeded IR-NNN block (`/mi-manual-test-run`'s single-owner discipline).
 
 ### Inspector Step 0.5 — Auto-mode review stop
 

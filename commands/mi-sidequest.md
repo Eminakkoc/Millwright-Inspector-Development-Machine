@@ -12,7 +12,7 @@ description: Run a mid-workflow question or small ask in an isolated sub-agent c
 
 A user-triggered escape hatch for handling mid-workflow questions and small fixes without polluting the main orchestrator's context. The inspector types `/mi-sidequest "<question or ask>"`, you read the active quest's `progress.md` to learn workflow state, classify the question into one of three effort budgets, and spawn a fresh side-quest sub-agent that does the exploration in its isolated context and returns a focused answer.
 
-The trigger is **always** explicit. This command exists because ad-hoc questions and small fixes typed in chat land directly in main and propagate to later stages; clear-points (`docs/clear-points/plan.md`) flush context at fixed gates but do nothing for the *exploration cost* of a single mid-stage question — that is what this command addresses. See `docs/side-quest/plan.md` for the full design.
+The trigger is **always** explicit. This command exists because ad-hoc questions and small fixes typed in chat land directly in main and propagate to later stages; the clear-point gates flush context at fixed gates but do nothing for the *exploration cost* of a single mid-stage question — that is what this command addresses. See `docs/millwright-inspector-project.md` §7.7 for the design.
 
 ## Usage
 
@@ -239,8 +239,8 @@ If `quest.sh current` exits non-zero in Step 2, the command refuses with the mes
 
 ## See also
 
-- `docs/side-quest/plan.md` — full design plan including rationale, edge cases, and review fold-ins.
+- `docs/millwright-inspector-project.md` §7.7 — the side-quest design.
 - `agents/sidequest-reader.md` — read-only side-quest sub-agent.
 - `agents/sidequest-writer.md` — writable side-quest sub-agent.
 - `templates/sub-agent-return.md.tmpl` § "Side-quest additions" — canonical return-shape extension.
-- `docs/clear-points/plan.md` — the complementary feature that flushes context at fixed gates; side-quest covers the residual mid-stage exploration cost.
+- The clear-point gates (`/mi-continue` Approve Step 2, `/mi-review` Step 1.5, `/mi-complete-workflow` Step 7.2) — the complementary feature that flushes context at fixed gates; side-quest covers the residual mid-stage exploration cost.

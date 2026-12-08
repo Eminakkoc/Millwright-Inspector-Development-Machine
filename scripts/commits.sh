@@ -8,9 +8,7 @@
 #
 #   change-summary-fresh <feature>
 #     Output: exit-code only (0=fresh, 1=stale, 2=missing).
-#     Cache key: (base-commit, head, feature-id) — see
-#       `docs/context optimization/recommendations.md` § "Cache Key
-#       Specifications" → `change-summary.md`.
+#     Cache key: (base-commit, head, feature-id).
 #     Call sites must branch on all three exits. Treating exit !=0 as a
 #     single "regenerate" path is acceptable IF the regeneration logic
 #     handles both stale (overwrite) and missing (initialize from template)
@@ -355,8 +353,6 @@ PYEOF
     #
     # Cache key for `stale` detection: (base-commit,
     #   latest-commit-touching-implementation/diagrams/).
-    # See `docs/context optimization/recommendations.md` § "Cache Key
-    # Specifications" → `diagrams-fresh` for the canonical contract.
     feature="${1:?feature required}"
     diagrams_dir="$(mi_impl_dir "$feature")/diagrams"
     skipped="$(mi_fm_get "$(mi_progress_file)" '.active.implementation-diagrams-skipped' 2>/dev/null || echo 'false')"
