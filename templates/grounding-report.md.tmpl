@@ -24,7 +24,7 @@ Stage-2 audit artifact. Captured by `/mi-apply-impact` at stage-2 entry by a fre
 
 - **Seam:** `<folder/path>` (existing files: `<file1>`, `<file2>`, ...).
 - **Pre-existing components:** `<existing class/function/module the new code must integrate with>`. Empty list if none (greenfield case).
-- **Cycle flavor:** greenfield | bugfix | improvement.
+- **Cycle flavor:** <greenfield | bugfix | improvement>.
 - **Shipped-code impact:** what already-shipped, working behavior this item changes or risks breaking — named call sites / consumers / persisted data / public contracts — and what must keep holding. `none — additive only (no existing caller reaches this path)` is a valid, expected answer for a genuinely greenfield item; write it explicitly rather than omitting the line.
 - **Notes:** one or two lines on the integration shape, naming any constraints the requirements should respect.
 

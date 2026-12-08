@@ -200,6 +200,38 @@ else
   ng "$t" "blueprint-lessons.md not found in mi-complete-workflow.md's archive loop"
 fi
 
+# ---- Stage-2 effort suggestion: the greenfield signal --------------------
+# mi-apply-impact Step 3.1 greps grounding-report.md for a greenfield item. The
+# template's own guide comment must not answer that grep, or the signal fires
+# on every cycle.
+
+gf_pat="$(sed -n "s/.*grep -qiE '\(.*Cycle flavor.*\)' \"\$grounding_report\".*/\1/p" \
+  "$REPO_ROOT/commands/mi-apply-impact.md" | head -1)"
+gr_tmpdir="$(mktemp -d)"
+gr_dest="$gr_tmpdir/grounding-report.md"
+MI_PLUGIN_ROOT="$REPO_ROOT" "$REPO_ROOT/scripts/frontmatter.sh" init grounding-report \
+  "$gr_dest" "FEATURE=payments" "SEAM_CLASSIFICATION=mixed" >/dev/null 2>&1
+
+t="effort signal: a grounding report fresh from the template has no greenfield item"
+if [[ -z "$gf_pat" ]]; then
+  ng "$t" "could not find the greenfield grep in mi-apply-impact.md"
+elif [[ ! -s "$gr_dest" ]]; then
+  ng "$t" "init did not render the grounding-report template"
+elif grep -qiE "$gf_pat" "$gr_dest"; then
+  ng "$t" "the template's own lines match: $(grep -iE "$gf_pat" "$gr_dest")"
+else
+  ok "$t"
+fi
+
+t="effort signal: a real greenfield item still counts"
+printf '%s\n' '### PAY-001 — Add a webhook receiver' '' '- **Cycle flavor:** greenfield.' >> "$gr_dest"
+if [[ -n "$gf_pat" ]] && grep -qiE "$gf_pat" "$gr_dest"; then
+  ok "$t"
+else
+  ng "$t" "the grep missed a greenfield item"
+fi
+rm -rf "$gr_tmpdir"
+
 # ---- Summary --------------------------------------------------------------
 
 printf "\n%d passed, %d failed\n" "$pass" "$fail"
