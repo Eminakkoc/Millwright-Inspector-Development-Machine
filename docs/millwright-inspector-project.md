@@ -2264,6 +2264,13 @@ Linux, Git Bash on Windows. So every fenced `bash` block in `commands/*.md` and
   it. Write such a program to a file first, or keep the heredoc outside `$( … )`
 - no recursive `rm`: `blueprints.sh clear-current` and `clear-implementation` own the
   plugin's folder deletes
+- *(1.17.2)* no `for` loop or `ls` over a file pattern (`"$hist"/v[0-9]*`): when it
+  matches nothing — a missing folder included — zsh stops the whole block. List with
+  `find … -name '<pattern>'` and loop with `while IFS= read -r x; do …; done < <(find …)`
+- *(1.17.2)* no `\+` in a `sed` basic regex: macOS `sed` silently matches nothing. Write
+  `[0-9][0-9]*`, not `[0-9]\+`
+- declare each `local` once, at the top of the function: zsh prints a local declared
+  again without a value, and that line lands in the function's captured output
 
 Each command carries a **Running blocks** note telling Claude to run blocks as written,
 with the Bash tool and never inside `bash -c`. When a block broke in zsh, Claude wrapped

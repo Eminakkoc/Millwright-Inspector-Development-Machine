@@ -64,6 +64,13 @@ checks = {
     ],
     "recursive-rm": [(re.compile(r"(^|[\s;&|(])rm\s+(-[a-zA-Z]*[rR])"), "rm -r")],
     "shell-wrapper": [(re.compile(r"(^|[\s;&|(`])(bash|sh|zsh)\s+-[a-zA-Z]*c\b"), "bash -c / sh -c / zsh -c")],
+    # macOS sed has no \+ in a basic regex: it silently matches nothing.
+    "sed-plus": [(re.compile(r"\bsed\b(?!.*\s-[a-zA-Z]*[Er]\b).*\\\+"), "\\+ in a sed basic regex")],
+    # zsh stops the whole block when a file pattern matches nothing.
+    "file-pattern": [
+        (re.compile(r"^\s*for\s+\w+\s+in\s+[^;]*[*?][^;]*;\s*do\b"), "for loop over a file pattern"),
+        (re.compile(r"(^|[\s;&|($])ls\s[^|;]*\*"), "ls over a file pattern"),
+    ],
 }
 split_marker = re.compile(r"shellcheck\s+disable=.*\bSC(2086|2206|2207)\b")
 fence_open = re.compile(r"^(\s*)```bash\s*$")
@@ -188,6 +195,8 @@ lint_report bash-only "fences: no bash-only syntax (shopt, \${!x}, declare -A, m
 lint_report word-splitting "fences: no word-splitting reliance (shellcheck SC2086/SC2206/SC2207 disables)"
 lint_report recursive-rm "fences: no recursive rm (blueprints.sh clear-* owns folder deletes)"
 lint_report shell-wrapper "fences: no bash -c / sh -c / zsh -c"
+lint_report sed-plus "fences: no \\+ in a sed basic regex (macOS sed has none)"
+lint_report file-pattern "fences: no for loop or ls over a file pattern (zsh stops the block on no match; use find)"
 lint_report missing-note "commands: every command with bash fences carries the Running blocks note"
 lint_report unquoted "commands: every \$CLAUDE_PLUGIN_ROOT in a fence or command span is double-quoted"
 
@@ -447,6 +456,98 @@ print("\n".join(bad))
 PYEOF
 bad="$("$PY" "$HOOKS_PY" "$REPO_ROOT/hooks/hooks.json")"
 if [[ -z "$bad" ]]; then ok "$t"; else ng "$t" "$bad"; fi
+
+# ---- Blueprint-history lookups, run in every shell ----------------------------
+# The history helpers once read versions with ls + a shell pattern and sed's \+:
+# macOS sed matched nothing, and zsh stopped the block when the pattern matched
+# nothing (a missing history folder). Each runs here, as written, on a history
+# of v1, v2, v10, v11.partial and v12.partial.tmp, and on a missing folder.
+
+HROOT="$TMP_PARENT/hist-root"
+HIST="$HROOT/workflow-stream/alpha/blueprints/history"
+for v in 1 2 10 11.partial 12.partial.tmp; do mkdir -p "$HIST/v$v"; done
+printf -- '---\nkind: manual\n---\n' > "$HIST/v1/reason.md"
+printf -- '---\nkind: manual\n---\n' > "$HIST/v2/reason.md"
+printf -- '---\nkind: spec-update\n---\n' > "$HIST/v10/reason.md"
+NOHIST="$HROOT/workflow-stream/beta/blueprints/history"
+
+# hist_case <label> <script-body> <want> — run "$TMP_PARENT/hist.sh" (the body)
+# in every shell; OUT must equal <want> exactly.
+hist_case() {
+  local sh
+  printf '%s\n' "$2" > "$TMP_PARENT/hist.sh"
+  for sh in $SHELLS; do
+    in_shell "$sh" "$TMP_PARENT/hist.sh"
+    if [[ $RC -eq 0 && "$OUT" == "$3" ]]; then ok "$1 ($sh)"
+    else ng "$1 ($sh)" "rc=$RC got=[$OUT] want=[$3]"; fi
+  done
+}
+
+helpers="$(snippet "$CMD/mi-continue.md" '^# Helper: highest finalized v\[N\] for active.feature' '^if \[\[ "\$drift_marker"')"
+hist_case "mi-continue Resume Step 0 helpers: newest version, spec-update after a baseline, single partial" \
+"CLAUDE_PLUGIN_ROOT='$REPO_ROOT'
+hist='$HIST'
+$helpers
+a=\"\$(spec_update_after 0)\"
+b=\"\$(spec_update_after 10)\"
+echo \"\$(latest_finalized_v)|\$a|\$b|\$(single_partial)\"
+hist='$NOHIST'
+echo \"\$(latest_finalized_v)|\$(spec_update_after 0)|\$(single_partial)|survived\"" \
+"10|10||$HIST/v11.partial
+|||survived"
+
+helpers="$(snippet "$CMD/mi-complete-workflow.md" '^latest_finalized_version\(\) \{' '^```')"
+hist_case "mi-complete-workflow helpers: newest version, its reason kind, single partial" \
+"CLAUDE_PLUGIN_ROOT='$REPO_ROOT'
+data_root='$HROOT'
+$helpers
+echo \"\$(latest_finalized_version alpha)|\$(latest_reason_kind alpha)|\$(single_partial alpha)\"
+echo \"\$(latest_finalized_version beta)|\$(single_partial beta)|survived\"" \
+"10|spec-update|$HIST/v11.partial
+||survived"
+
+helpers="$(snippet "$CMD/mi-update-blueprint.md" '^# Helper: print the single .partial directory' '^# Helper: run check-current')"
+hist_case "mi-update-blueprint helpers: single partial, partial count, newest version and kind" \
+"CLAUDE_PLUGIN_ROOT='$REPO_ROOT'
+hist='$HIST'
+$helpers
+echo \"\$(single_partial)|\$(total_partials_count)|\$(latest_finalized)|\$(latest_kind)\"
+hist='$NOHIST'
+echo \"\$(single_partial)|\$(total_partials_count)|\$(latest_finalized)|survived\"" \
+"$HIST/v11.partial|2|10|spec-update
+|0||survived"
+
+lines="$(snippet "$CMD/mi-plan-implementation.md" '^ *baseline_str="\$\(find' '^ *$')"
+hist_case "mi-plan-implementation Step 3: history-baseline-version is the newest version, 0 without history" \
+"history_dir='$HIST'
+$lines
+a=\"\$baseline\"
+history_dir='$NOHIST'
+$lines
+echo \"\$a|\$baseline\"" \
+"10|0"
+
+for f in mi-manual-test-plan.md mi-generate-implementation-diagrams.md; do
+  lines="$(snippet "$CMD/$f" '^ *latest_v="\$\(find' '^ *(#|if )')"
+  hist_case "$f: a contributor's newest version, 0 without history" \
+"hist='$HIST'
+$lines
+a=\"\$latest_v\"
+hist='$NOHIST'
+$lines
+echo \"\$a|\$latest_v\"" \
+"10|0"
+done
+
+seed="$(snippet "$CMD/mi-generate-implementation-diagrams.md" '^if \[\[ -d "<blueprint_diagrams_dir>" \]\]' '^```')"
+mkdir -p "$TMP_PARENT/bp-empty" "$TMP_PARENT/bp-one" "$TMP_PARENT/out-empty" "$TMP_PARENT/out-one"
+printf '@startuml\n@enduml\n' > "$TMP_PARENT/bp-one/flow.puml"
+printf 'x\n' > "$TMP_PARENT/bp-one/README.md"
+hist_case "mi-generate-implementation-diagrams Phase 2: seeds .puml files only, and survives a folder with none" \
+"$(printf '%s' "$seed" | sed "s|<blueprint_diagrams_dir>|$TMP_PARENT/bp-empty|g; s|<diagrams_dir>|$TMP_PARENT/out-empty|g")
+$(printf '%s' "$seed" | sed "s|<blueprint_diagrams_dir>|$TMP_PARENT/bp-one|g; s|<diagrams_dir>|$TMP_PARENT/out-one|g")
+echo \"\$(ls \"$TMP_PARENT/out-empty\" | tr '\n' ' ')|\$(ls \"$TMP_PARENT/out-one\" | tr '\n' ' ')\"" \
+"|flow.puml "
 
 # ---- Summary ------------------------------------------------------------------
 

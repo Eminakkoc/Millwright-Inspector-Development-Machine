@@ -168,18 +168,13 @@ if [[ "${ft_mode:-0}" == "1" ]]; then
   while IFS=$'\t' read -r row_kind row_feat _row_base _row_head; do
     [[ "$row_kind" == "contributor" ]] || continue
     hist="$data_root/workflow-stream/$row_feat/blueprints/history"
-    # Portable newest-version resolution — macOS/BSD sed has no `\+` in BRE
-    # mode, so this loops instead of a one-line sed capture. Same pattern
-    # Task 8 uses at mi-generate-implementation-diagrams.md Step 2.1 and
-    # review.sh's own feature-test `init` branch — reused, not a third
-    # variant.
-    latest_v=0
-    for d in "$hist"/v[0-9]*; do
-      [[ -d "$d" ]] || continue
-      v="${d##*/v}"
-      [[ "$v" =~ ^[0-9]+$ ]] || continue
-      (( v > latest_v )) && latest_v="$v"
-    done
+    # Portable newest-version resolution: find, not a shell pattern (zsh stops
+    # the block when a pattern matches nothing), and [0-9][0-9]*, not \+
+    # (macOS sed has no \+). Same pipeline as
+    # mi-generate-implementation-diagrams.md Step 2.1.
+    latest_v="$(find "$hist" -mindepth 1 -maxdepth 1 -type d -name 'v[0-9]*' 2>/dev/null \
+      | sed -n 's|.*/v\([0-9][0-9]*\)$|\1|p' | sort -n | tail -1)"
+    latest_v="${latest_v:-0}"
     # Hard-fail on an invariant violation — same shape as review.sh:107-109
     # and Task 8's Step 2.1. A corrupted or missing archived blueprint must
     # refuse loudly, never quietly shrink the comparison set: silently
@@ -368,13 +363,9 @@ if [[ "${ft_mode:-0}" == "1" ]]; then
   while IFS=$'\t' read -r row_kind row_feat _row_base _row_head; do
     [[ "$row_kind" == "contributor" ]] || continue
     hist="$data_root/workflow-stream/$row_feat/blueprints/history"
-    latest_v=0
-    for d in "$hist"/v[0-9]*; do
-      [[ -d "$d" ]] || continue
-      v="${d##*/v}"
-      [[ "$v" =~ ^[0-9]+$ ]] || continue
-      (( v > latest_v )) && latest_v="$v"
-    done
+    latest_v="$(find "$hist" -mindepth 1 -maxdepth 1 -type d -name 'v[0-9]*' 2>/dev/null \
+      | sed -n 's|.*/v\([0-9][0-9]*\)$|\1|p' | sort -n | tail -1)"
+    latest_v="${latest_v:-0}"
     # Hard-fail on an invariant violation — same shape as review.sh:107-109.
     # A corrupted or missing archived blueprint refuses loudly rather than
     # rendering a plan silently framed against fewer requirements than the

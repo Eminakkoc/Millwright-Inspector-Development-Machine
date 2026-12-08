@@ -114,17 +114,12 @@ if [[ "${ft_mode:-0}" == "1" ]]; then
   while IFS=$'\t' read -r row_kind row_feat _row_base _row_head; do
     [[ "$row_kind" == "contributor" ]] || continue
     hist="$data_root/workflow-stream/$row_feat/blueprints/history"
-    # Portable newest-version resolution (macOS/BSD sed has no `\+` in BRE
-    # mode, so this loops instead of a one-line sed capture — same pattern
-    # scripts/review.sh's `init` branch already uses for a feature-test
-    # entry).
-    latest_v=0
-    for d in "$hist"/v[0-9]*; do
-      [[ -d "$d" ]] || continue
-      v="${d##*/v}"
-      [[ "$v" =~ ^[0-9]+$ ]] || continue
-      (( v > latest_v )) && latest_v="$v"
-    done
+    # Portable newest-version resolution: find, not a shell pattern (zsh stops
+    # the block when a pattern matches nothing), and [0-9][0-9]*, not \+
+    # (macOS sed has no \+).
+    latest_v="$(find "$hist" -mindepth 1 -maxdepth 1 -type d -name 'v[0-9]*' 2>/dev/null \
+      | sed -n 's|.*/v\([0-9][0-9]*\)$|\1|p' | sort -n | tail -1)"
+    latest_v="${latest_v:-0}"
     if [[ "$latest_v" -eq 0 ]]; then
       echo "error: no archived requirements.md found for contributor $row_feat" >&2
       exit 1
@@ -302,10 +297,11 @@ Stage 5 review and stage 8 archival both expect `<diagrams_dir>` to be a complet
 
 ```bash
 if [[ -d "<blueprint_diagrams_dir>" ]]; then
-  for puml in "<blueprint_diagrams_dir>"/*.puml; do
+  # find, not a shell pattern: zsh stops the block when no .puml file exists.
+  while IFS= read -r puml; do
     [[ -f "$puml" ]] || continue
     cp -n "$puml" "<diagrams_dir>/$(basename "$puml")"
-  done
+  done < <(find "<blueprint_diagrams_dir>" -mindepth 1 -maxdepth 1 -name '*.puml' 2>/dev/null)
 fi
 ```
 

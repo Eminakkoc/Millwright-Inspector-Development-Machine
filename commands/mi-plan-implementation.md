@@ -171,14 +171,13 @@ if [[ "${re_entry:-0}" == "0" && "${legacy_partial_launch:-0}" == "0" ]]; then
   # which is a different state — see Item 1's back-compat guard).
   data_root="$("$CLAUDE_PLUGIN_ROOT/scripts/data-root.sh")"
   history_dir="$data_root/workflow-stream/$active_feature/blueprints/history"
-  baseline=0
-  if compgen -G "$history_dir/v*" >/dev/null 2>&1; then
-    baseline_str="$(ls -d "$history_dir"/v[0-9]* 2>/dev/null \
-      | grep -vE '\.(partial|partial\.tmp)$' \
-      | sed -n 's|.*/v\([0-9]\+\)$|\1|p' \
-      | sort -n | tail -1)"
-    [[ -n "$baseline_str" ]] && baseline="$baseline_str"
-  fi
+  # find, not a shell pattern: zsh stops the block when a pattern matches
+  # nothing. [0-9][0-9]*, not \+: macOS sed has no \+. The $ anchor leaves
+  # out .partial / .partial.tmp names.
+  baseline_str="$(find "$history_dir" -mindepth 1 -maxdepth 1 -name 'v[0-9]*' 2>/dev/null \
+    | sed -n 's|.*/v\([0-9][0-9]*\)$|\1|p' \
+    | sort -n | tail -1)"
+  baseline="${baseline_str:-0}"
 
   # Atomic batched write: base-commit + sub-flow + history-baseline-version
   # land together (or none of them, if anything in the batch fails validation).

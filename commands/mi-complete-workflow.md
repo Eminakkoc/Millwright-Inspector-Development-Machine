@@ -39,9 +39,11 @@ latest_finalized_version() {
   local feat="$1"
   local hist="$data_root/workflow-stream/$feat/blueprints/history"
   [[ -d "$hist" ]] || { echo ""; return; }
-  ls -d "$hist"/v[0-9]* 2>/dev/null \
-    | grep -vE '\.(partial|partial\.tmp)$' \
-    | sed -n 's|.*/v\([0-9]\+\)$|\1|p' \
+  # find, not a shell pattern: zsh stops the block when a pattern matches
+  # nothing. [0-9][0-9]*, not \+: macOS sed has no \+. The $ anchor leaves
+  # out .partial / .partial.tmp names.
+  find "$hist" -mindepth 1 -maxdepth 1 -name 'v[0-9]*' 2>/dev/null \
+    | sed -n 's|.*/v\([0-9][0-9]*\)$|\1|p' \
     | sort -n | tail -1
 }
 
@@ -62,9 +64,9 @@ single_partial() {
   local hist="$data_root/workflow-stream/$feat/blueprints/history"
   [[ -d "$hist" ]] || { echo ""; return; }
   local matches
-  matches=$(ls -d "$hist"/v[0-9]*.partial 2>/dev/null | wc -l | tr -d ' ')
+  matches=$(find "$hist" -mindepth 1 -maxdepth 1 -name 'v[0-9]*.partial' 2>/dev/null | wc -l | tr -d ' ')
   if [[ "$matches" == "1" ]]; then
-    ls -d "$hist"/v[0-9]*.partial 2>/dev/null
+    find "$hist" -mindepth 1 -maxdepth 1 -name 'v[0-9]*.partial' 2>/dev/null
   fi
 }
 ```

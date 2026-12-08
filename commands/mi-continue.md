@@ -893,38 +893,41 @@ drift_marker="$("$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get drift-check-comple
 
 # Helper: highest finalized v[N] for active.feature.
 latest_finalized_v() {
-  ls -d "$hist"/v[0-9]* 2>/dev/null \
-    | grep -vE '\.(partial|partial\.tmp)$' \
-    | sed -n 's|.*/v\([0-9]\+\)$|\1|p' \
+  # find, not a shell pattern: zsh stops the block when a pattern matches
+  # nothing. [0-9][0-9]*, not \+: macOS sed has no \+. The $ anchor leaves
+  # out .partial / .partial.tmp names.
+  find "$hist" -mindepth 1 -maxdepth 1 -name 'v[0-9]*' 2>/dev/null \
+    | sed -n 's|.*/v\([0-9][0-9]*\)$|\1|p' \
     | sort -n | tail -1
 }
 
 # Helper: highest finalized v[K]>baseline whose reason.kind == "spec-update". Empty if none.
 spec_update_after() {
   local baseline="$1"
-  local v
-  for d in "$hist"/v[0-9]*; do
+  # Declared once, outside the loop: zsh prints a local that is declared again
+  # without a value, which would land in this function's captured output.
+  local v kind
+  while IFS= read -r d; do
     [[ -d "$d" ]] || continue
     [[ "$d" == *.partial || "$d" == *.partial.tmp ]] && continue
     v="${d##*/v}"
     [[ "$v" =~ ^[0-9]+$ ]] || continue
     [[ "$v" -le "$baseline" ]] && continue
-    local kind
     kind="$("$CLAUDE_PLUGIN_ROOT/scripts/frontmatter.sh" get "$d/reason.md" kind 2>/dev/null || echo "")"
     if [[ "$kind" == "spec-update" ]]; then
       echo "$v"
       return 0
     fi
-  done
+  done < <(find "$hist" -mindepth 1 -maxdepth 1 -name 'v[0-9]*' 2>/dev/null | LC_ALL=C sort)
   echo ""
 }
 
 # Helper: most recent partial directory's reason kind, or empty.
 single_partial() {
   local matches
-  matches=$(ls -d "$hist"/v[0-9]*.partial 2>/dev/null | wc -l | tr -d ' ')
+  matches=$(find "$hist" -mindepth 1 -maxdepth 1 -name 'v[0-9]*.partial' 2>/dev/null | wc -l | tr -d ' ')
   if [[ "$matches" == "1" ]]; then
-    ls -d "$hist"/v[0-9]*.partial 2>/dev/null
+    find "$hist" -mindepth 1 -maxdepth 1 -name 'v[0-9]*.partial' 2>/dev/null
   fi
 }
 
