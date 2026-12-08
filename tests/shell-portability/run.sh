@@ -170,6 +170,10 @@ for path in paths:
             if split_marker.search(line):
                 print(f"word-splitting\t{where}\t{line.strip()}")
             if line.lstrip().startswith("#"):
+                # The loader pastes argument text into comments too, and a
+                # second line of it would run as a command.
+                if "/commands/" in path and "$ARGUMENTS" in line:
+                    print(f"arg-placeholder\t{where}\targument text in a comment: {line.strip()}")
                 continue
             for category, rules in checks.items():
                 for rx, label in rules:
@@ -204,7 +208,7 @@ lint_report sed-plus "fences: no \\+ in a sed basic regex (macOS sed has none)"
 lint_report file-pattern "fences: no for loop or ls over a file pattern (zsh stops the block on no match; use find)"
 lint_report missing-note "commands: every command with bash fences carries the Running blocks note"
 lint_report unquoted "commands: every \$CLAUDE_PLUGIN_ROOT in a fence or command span is double-quoted"
-lint_report arg-placeholder "commands: no unbraced \$N in a fence (the skill loader puts an argument there; write \${1}, or awk -v f=N)"
+lint_report arg-placeholder "commands: no unbraced \$N in a fence, no \$ARGUMENTS in a fence comment (the skill loader puts an argument there; write \${1}, or awk -v f=N)"
 
 n_fences="$(find "$FENCES" -name '*.sh' | wc -l | tr -d ' ')"
 for sh in $SHELLS; do
@@ -272,10 +276,12 @@ LOADER_PY="$TMP_PARENT/loader.py"
 cat > "$LOADER_PY" <<'PYEOF'
 import re, shlex, sys
 args = sys.argv[1]
-words = shlex.split(args)
 def sub(m):
     if m.group(0) == "$ARGUMENTS":
         return args
+    # Split only for an indexed reference: argument text with a lone
+    # apostrophe has no shell-style split, and $ARGUMENTS never needs one.
+    words = shlex.split(args)
     n = int(m.group(1) or m.group(2))
     return words[n] if n < len(words) else m.group(0)
 sys.stdout.write(re.sub(r"\$ARGUMENTS\[(\d+)\]|\$ARGUMENTS|\$(\d+)", sub, sys.stdin.read()))
@@ -304,6 +310,14 @@ ub_case "--reason-kind=<kind>" "--reason-kind=spec-update x" "0|spec-update|x"
 ub_case "no reason summary fails" "--force-regen" "FAIL"
 ub_case "--reason-kind without a value fails" "--reason-kind" "FAIL"
 ub_case "--reason-kind=<kind> then a two-word reason" "--reason-kind=spec-update fix schema" "0|spec-update|fix schema"
+ub_case "an apostrophe in the reason" \
+  "--reason-kind=manual harness check: refresh alpha's blueprint from the implementation" \
+  "0|manual|harness check: refresh alpha's blueprint from the implementation"
+ub_case "a quoted kind and a quoted reason lose one pair of quotes" \
+  "--reason-kind=\"spec-update\" \"the API's shape changed\"" "0|spec-update|the API's shape changed"
+ub_case "backticks, \$( ), \$ and * in the reason stay literal" \
+  'run `echo X` and $(echo Y) on $HOME/*.md --force-regen' '1|manual|run `echo X` and $(echo Y) on $HOME/*.md'
+ub_case "a reason on two lines joins with a space" $'--force-regen first line\nsecond line' "1|manual|first line second line"
 
 BR_PARSE="$(snippet "$CMD/mi-blueprint-review.md" '^set -- \$ARGUMENTS$' '^\[\[ -n "\$agent" && -n "\$file" \]\]')"
 br_case() { # <label> <arguments text> <expected or FAIL>
@@ -337,7 +351,7 @@ for sh in $SHELLS; do
   if (( RC == 0 )) && [[ "$OUT" == "codex|/tmp/f.md|high|2" ]]; then ok "$t"; else ng "$t" "rc=$RC out=$OUT"; fi
 done
 
-BI_SET="$(snippet "$CMD/mi-blueprint-review-item.md" '^set -- \$ARGUMENTS$' '^agent=')"
+BI_SET="$(snippet "$CMD/mi-blueprint-review-item.md" '^# The skill loader pastes the argument text' '^agent=')"
 BI_PARSE="$(snippet "$CMD/mi-blueprint-review-item.md" '^# Parse --auto-iter / --reasoning-effort' '^\[\[ "\$auto_iter" =~')"
 bi_case() { # <label> <arguments text> <expected or FAIL>
   local sh f
@@ -356,6 +370,23 @@ bi_case() { # <label> <arguments text> <expected or FAIL>
 bi_case "flags anywhere in argv" "codex /tmp/f.md:X-1 --auto-iter 4 --reasoning-effort=high" "4|high"
 bi_case "content mode keeps the defaults" "codex some requirement text" "5|medium"
 bi_case "a trailing flag without a value fails" "codex /tmp/f.md:X-1 --auto-iter" "FAIL"
+bi_content() { # <label> <arguments text> <expected "argc|content">
+  local sh f
+  for sh in $SHELLS; do
+    f="$TMP_PARENT/bic-$sh.sh"
+    { printf '%s\n' 'set -euo pipefail'
+      loaded "$BI_SET" "$2"
+      printf '%s\n' 'printf "%s|%s\n" "$#" "$raw_content"'; } > "$f"
+    in_shell "$sh" "$f"
+    t="mi-blueprint-review-item content ($sh): $1"
+    if (( RC == 0 )) && [[ "$OUT" == "$3" ]]; then ok "$t"; else ng "$t" "rc=$RC out=$OUT"; fi
+  done
+}
+bi_content "quotes, backticks, \$( ) and * stay literal" \
+  'codex  The CLI'"'"'s "--flag" must not run `echo X` or $(echo Y) on *.md' \
+  '14|The CLI'"'"'s "--flag" must not run `echo X` or $(echo Y) on *.md'
+bi_content "content on two lines keeps its line break" $'codex line one\nline two' $'5|line one\nline two'
+bi_content "no arguments" "" "0|"
 
 AW_PARSE="$(snippet "$CMD/mi-abort-workflow.md" '^set -- \$ARGUMENTS$' '^```')"
 aw_case() { # <label> <arguments text> <expected drop_mode, or FAIL:<text the error names>>

@@ -2262,6 +2262,14 @@ Linux, Git Bash on Windows. So every fenced `bash` block in `commands/*.md` and
   replaces an unbraced dollar-digit with the command's argument at that 0-based index
   (`$1` is the *second* argument) before the shell sees the block, and braces keep it
   out. That goes for `awk` fields too: pass the number in, `awk -v f=2 '$f == …'`
+- *(1.17.2)* free-text arguments (`/mi-update-blueprint`'s reason, `/mi-blueprint-review-item`'s
+  Mode B content) never go through `set -- $ARGUMENTS`: the loader pastes the text as typed
+  into the block, so the shell would run it as code, and one apostrophe stops the block.
+  Read them with a quoted heredoc (`IFS= read -r -d '' raw_args <<'MI_ARGS_END' || true`,
+  then `$ARGUMENTS` alone on the next line), then split on whitespace in the shell.
+  `set -- $ARGUMENTS` stays only where shell quoting is the syntax users type
+  (`--scope "Goals (this cycle)"`). Never write `$ARGUMENTS` in a fence comment: the
+  loader pastes there too, and a second line of argument text would run as a command
 - no bash-only syntax: `shopt`, `${!x}`, `declare -A`, `mapfile`, `readarray`, `read -a`
 - `printf '%s\n'`, not `echo`, for data that may hold backslashes (zsh's `echo` expands
   `\n`)

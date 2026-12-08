@@ -32,10 +32,28 @@ Defaults: `--auto-iter 5`, `--reasoning-effort medium`.
 
 ```bash
 set -euo pipefail
-# The Bash tool starts with no positional parameters: set -- loads the command's
-# arguments. Read them braced (${1}) — the skill loader replaces an unbraced
-# dollar-digit with an argument (0-based) before the shell ever sees it.
-set -- $ARGUMENTS
+# The skill loader pastes the argument text as typed into this quoted heredoc,
+# so the shell never parses it: a quote, backtick, $ or * in Mode B content
+# stays literal. Never name the argument placeholder anywhere else in this
+# block, comments included: the loader pastes there too. set -- then loads the
+# words, split on whitespace. Read them braced (${1}) — the skill loader
+# replaces an unbraced dollar-digit with an argument (0-based).
+IFS= read -r -d '' raw_args <<'MI_ARGS_END' || true
+$ARGUMENTS
+MI_ARGS_END
+set --
+rest="$raw_args"
+while :; do
+  rest="${rest#"${rest%%[![:space:]]*}"}"
+  [[ -n "$rest" ]] || break
+  set -- "$@" "${rest%%[[:space:]]*}"
+  rest="${rest#"${rest%%[[:space:]]*}"}"
+done
+# Mode B content: the text after the first word, verbatim, trimmed.
+raw_content="${raw_args#"${raw_args%%[![:space:]]*}"}"
+raw_content="${raw_content#"${1:-}"}"
+raw_content="${raw_content#"${raw_content%%[![:space:]]*}"}"
+raw_content="${raw_content%"${raw_content##*[![:space:]]}"}"
 agent="${1:-}"
 arg2="${2:-}"
 auto_iter=5
@@ -74,9 +92,8 @@ elif [[ "$arg2" == *":"* ]]; then
 fi
 
 if [[ -z "$mode" ]]; then
-  # Mode B: everything from the second argument onward is raw content (until flags).
-  content="${*:2}"
-  # Strip trailing flag chunks.
+  # Mode B: everything after the agent word is raw content, as typed.
+  content="$raw_content"
   mode="content"
 fi
 

@@ -60,29 +60,46 @@ Parse `$ARGUMENTS` for the optional flags and the required reason summary:
 reason_kind="manual"
 force_regen=0
 reason_summary=""
-# Positional parameters and a shift loop run the same in bash and zsh; an
-# array read from index 0 does not (zsh arrays start at 1). Read them braced
-# (${1}): the skill loader replaces an unbraced dollar-digit with an argument
-# (0-based) before the shell ever sees it.
-set -- $ARGUMENTS
-while [[ $# -gt 0 ]]; do
-  case "${1}" in
-    --reason-kind)
-      reason_kind="${2:?--reason-kind requires a value (manual|spec-update)}"
-      shift
-      ;;
-    --reason-kind=*)
-      reason_kind="${1#--reason-kind=}"
-      ;;
-    --force-regen)
-      force_regen=1
-      ;;
-    *)
-      reason_summary="${reason_summary:+$reason_summary }${1}"
-      ;;
+# The skill loader pastes the argument text as typed into this quoted heredoc,
+# so the shell never parses it: a quote, backtick, $ or * in the reason stays
+# literal. Never name the argument placeholder anywhere else in this block,
+# comments included: the loader pastes there too, and a second line of
+# argument text would run as a command. Words split on whitespace; flags may
+# sit anywhere.
+IFS= read -r -d '' raw_args <<'MI_ARGS_END' || true
+$ARGUMENTS
+MI_ARGS_END
+want_kind=0
+while :; do
+  raw_args="${raw_args#"${raw_args%%[![:space:]]*}"}"
+  [[ -n "$raw_args" ]] || break
+  word="${raw_args%%[[:space:]]*}"
+  raw_args="${raw_args#"$word"}"
+  if (( want_kind )); then
+    reason_kind="$word"
+    want_kind=0
+    continue
+  fi
+  case "$word" in
+    --reason-kind)   want_kind=1 ;;
+    --reason-kind=*) reason_kind="${word#--reason-kind=}" ;;
+    --force-regen)   force_regen=1 ;;
+    *)               reason_summary="${reason_summary:+$reason_summary }$word" ;;
   esac
-  shift
 done
+(( want_kind == 0 )) || {
+  echo "error: --reason-kind requires a value (manual|spec-update)" >&2
+  exit 1
+}
+# The shell no longer removes quotes: drop one pair around the kind, and one
+# around the whole reason when it holds no other quote of that kind, as in
+# --reason-kind="spec-update" "the API changed".
+reason_kind="${reason_kind#[\"\']}"
+reason_kind="${reason_kind%[\"\']}"
+case "$reason_summary" in
+  \"*\") inner="${reason_summary#\"}"; inner="${inner%\"}"; [[ "$inner" == *\"* ]] || reason_summary="$inner" ;;
+  \'*\') inner="${reason_summary#\'}"; inner="${inner%\'}"; [[ "$inner" == *\'* ]] || reason_summary="$inner" ;;
+esac
 
 case "$reason_kind" in
   manual|spec-update) ;;
