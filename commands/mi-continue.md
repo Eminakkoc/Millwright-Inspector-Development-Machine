@@ -903,7 +903,7 @@ latest_finalized_v() {
 
 # Helper: highest finalized v[K]>baseline whose reason.kind == "spec-update". Empty if none.
 spec_update_after() {
-  local baseline="$1"
+  local baseline="${1}"
   # Declared once, outside the loop: zsh prints a local that is declared again
   # without a value, which would land in this function's captured output.
   local v kind

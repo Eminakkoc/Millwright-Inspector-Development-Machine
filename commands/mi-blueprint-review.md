@@ -85,6 +85,10 @@ re-run `ledger render` until it exits 0.
 
 ```bash
 set -euo pipefail
+# The Bash tool starts with no positional parameters: set -- loads the command's
+# arguments. Read them braced (${1}) — the skill loader replaces an unbraced
+# dollar-digit with an argument (0-based) before the shell ever sees it.
+set -- $ARGUMENTS
 agent="${1:-}"
 file="${2:-}"
 auto_iter=5
@@ -96,7 +100,7 @@ max_items=35
 reference_file=""
 shift "$(( $# < 2 ? $# : 2 ))"
 while [[ $# -gt 0 ]]; do
-  case "$1" in
+  case "${1}" in
     --auto-iter=*)        auto_iter="${1#--auto-iter=}" ;;
     --auto-iter)          auto_iter="${2:?--auto-iter requires a value}"; shift ;;
     --batch-size=*)       batch_size="${1#--batch-size=}" ;;

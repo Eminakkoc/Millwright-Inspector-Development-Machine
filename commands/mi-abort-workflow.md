@@ -21,6 +21,10 @@ Use when a workflow needs to be cancelled mid-flight — session crash, mind cha
 active_feature="$("$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get-active)"
 current_stage="$("$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get current-stage)"
 drop_mode=""
+# The Bash tool starts with no positional parameters: set -- loads the command's
+# arguments. Read them braced (${1}) — the skill loader replaces an unbraced
+# dollar-digit with an argument (0-based) before the shell ever sees it.
+set -- $ARGUMENTS
 case "${1:-}" in
   --drop-feature=requeue)   drop_mode="requeue" ;;
   "")                       drop_mode="" ;;
@@ -38,7 +42,7 @@ back on the queue or retry it, use --drop-feature=requeue (or no flag).
 EOF
     exit 1
     ;;
-  *) echo "error: unknown flag '$1' (expected --drop-feature=requeue or no flag)" >&2; exit 1 ;;
+  *) echo "error: unknown flag '${1}' (expected --drop-feature=requeue or no flag)" >&2; exit 1 ;;
 esac
 ```
 

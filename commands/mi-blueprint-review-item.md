@@ -32,6 +32,10 @@ Defaults: `--auto-iter 5`, `--reasoning-effort medium`.
 
 ```bash
 set -euo pipefail
+# The Bash tool starts with no positional parameters: set -- loads the command's
+# arguments. Read them braced (${1}) — the skill loader replaces an unbraced
+# dollar-digit with an argument (0-based) before the shell ever sees it.
+set -- $ARGUMENTS
 agent="${1:-}"
 arg2="${2:-}"
 auto_iter=5
@@ -70,7 +74,7 @@ elif [[ "$arg2" == *":"* ]]; then
 fi
 
 if [[ -z "$mode" ]]; then
-  # Mode B: everything from $2 onward is raw content (until flags).
+  # Mode B: everything from the second argument onward is raw content (until flags).
   content="${*:2}"
   # Strip trailing flag chunks.
   mode="content"

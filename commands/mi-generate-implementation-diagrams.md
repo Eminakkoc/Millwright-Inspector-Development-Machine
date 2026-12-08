@@ -199,14 +199,13 @@ if [[ "$summary_state" == "stale-or-missing" ]]; then
     # section, so a plain append lands there). Reuses $ft_range_out captured
     # by Step 2.1 above — no third feature-test-range call, so nothing here
     # needs its own refusal guard.
-    omitted_features="$(printf '%s\n' "$ft_range_out" | awk -F'\t' '$1=="omitted" {print $2}')"
-    if [[ -n "$omitted_features" ]]; then
-      while IFS= read -r feat; do
-        if [[ -n "$feat" ]]; then
-          printf -- '- %s — zero-commit finished feature; omitted from the union range.\n' "$feat" >> "$summary_file"
-        fi
-      done <<< "$omitted_features"
-    fi
+    # No awk field references: this file is loaded through the Skill tool,
+    # which replaces $<digit> with the call's arguments.
+    while IFS=$'\t' read -r row_kind feat _row_rest; do
+      if [[ "$row_kind" == "omitted" && -n "$feat" ]]; then
+        printf -- '- %s — zero-commit finished feature; omitted from the union range.\n' "$feat" >> "$summary_file"
+      fi
+    done <<< "$ft_range_out"
   fi
 fi
 ```

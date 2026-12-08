@@ -61,10 +61,12 @@ reason_kind="manual"
 force_regen=0
 reason_summary=""
 # Positional parameters and a shift loop run the same in bash and zsh; an
-# array read from index 0 does not (zsh arrays start at 1).
+# array read from index 0 does not (zsh arrays start at 1). Read them braced
+# (${1}): the skill loader replaces an unbraced dollar-digit with an argument
+# (0-based) before the shell ever sees it.
 set -- $ARGUMENTS
 while [[ $# -gt 0 ]]; do
-  case "$1" in
+  case "${1}" in
     --reason-kind)
       reason_kind="${2:?--reason-kind requires a value (manual|spec-update)}"
       shift
@@ -76,7 +78,7 @@ while [[ $# -gt 0 ]]; do
       force_regen=1
       ;;
     *)
-      reason_summary="${reason_summary:+$reason_summary }$1"
+      reason_summary="${reason_summary:+$reason_summary }${1}"
       ;;
   esac
   shift

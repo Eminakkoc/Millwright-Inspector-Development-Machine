@@ -2255,7 +2255,13 @@ Linux, Git Bash on Windows. So every fenced `bash` block in `commands/*.md` and
 - no word splitting of an unquoted variable (zsh doesn't split): pass a list on stdin,
   one item per line, as `/mi-run` Step 2.5 does when it pipes its per-file sizes into `awk`
 - no 0-based arrays (zsh arrays start at 1): parse arguments with `set --` and a
-  `while [[ $# -gt 0 ]]; case "$1" …; shift` loop
+  `while [[ $# -gt 0 ]]; case "${1}" …; shift` loop
+- *(1.17.2)* a command reads its arguments with `set -- $ARGUMENTS` at the top of the
+  parsing block, then braced positional references (`${1}`, `${2:-}`), never an unbraced
+  `$1`. The Bash tool starts every block with no positional parameters. The skill loader
+  replaces an unbraced dollar-digit with the command's argument at that 0-based index
+  (`$1` is the *second* argument) before the shell sees the block, and braces keep it
+  out. That goes for `awk` fields too: pass the number in, `awk -v f=2 '$f == …'`
 - no bash-only syntax: `shopt`, `${!x}`, `declare -A`, `mapfile`, `readarray`, `read -a`
 - `printf '%s\n'`, not `echo`, for data that may hold backslashes (zsh's `echo` expands
   `\n`)

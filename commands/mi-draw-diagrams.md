@@ -31,7 +31,6 @@ target="implementation"
 for arg in $ARGUMENTS; do
   case "$arg" in
     --target=*)        target="${arg#--target=}" ;;
-    --target)          shift; target="$1" ;;
     *)                 echo "warn: ignoring unrecognized argument: $arg" >&2 ;;
   esac
 done

@@ -36,7 +36,7 @@ active_feature="$("$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get-active 2>/dev/nu
 
 # Helper: read latest finalized v[N] under a feature's history.
 latest_finalized_version() {
-  local feat="$1"
+  local feat="${1}"
   local hist="$data_root/workflow-stream/$feat/blueprints/history"
   [[ -d "$hist" ]] || { echo ""; return; }
   # find, not a shell pattern: zsh stops the block when a pattern matches
@@ -49,7 +49,7 @@ latest_finalized_version() {
 
 # Helper: read latest finalized v[N]/reason.md.kind.
 latest_reason_kind() {
-  local feat="$1"
+  local feat="${1}"
   local v
   v="$(latest_finalized_version "$feat")"
   [[ -n "$v" ]] || { echo ""; return; }
@@ -60,7 +60,7 @@ latest_reason_kind() {
 
 # Helper: count partial directories for a feature; print the single one if exactly one exists.
 single_partial() {
-  local feat="$1"
+  local feat="${1}"
   local hist="$data_root/workflow-stream/$feat/blueprints/history"
   [[ -d "$hist" ]] || { echo ""; return; }
   local matches

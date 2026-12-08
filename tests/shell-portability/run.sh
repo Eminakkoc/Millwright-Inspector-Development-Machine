@@ -72,6 +72,9 @@ checks = {
         (re.compile(r"(^|[\s;&|($])ls\s[^|;]*\*"), "ls over a file pattern"),
     ],
 }
+# Command fences only: the skill loader replaces an unbraced dollar-digit with the
+# command's argument at that 0-based index before the shell sees the block.
+arg_placeholder = re.compile(r"(?<!\\)\$[0-9]")
 split_marker = re.compile(r"shellcheck\s+disable=.*\bSC(2086|2206|2207)\b")
 fence_open = re.compile(r"^(\s*)```bash\s*$")
 fence_close = re.compile(r"^\s*```\s*$")
@@ -172,6 +175,8 @@ for path in paths:
                 for rx, label in rules:
                     if rx.search(line):
                         print(f"{category}\t{where}\t{label}: {line.strip()}")
+            if "/commands/" in path and arg_placeholder.search(line):
+                print(f"arg-placeholder\t{where}\tunbraced dollar-digit: {line.strip()}")
         fence_text = "\n".join(body)
         if "/commands/" in path:
             for off in unquoted(fence_text):
@@ -199,6 +204,7 @@ lint_report sed-plus "fences: no \\+ in a sed basic regex (macOS sed has none)"
 lint_report file-pattern "fences: no for loop or ls over a file pattern (zsh stops the block on no match; use find)"
 lint_report missing-note "commands: every command with bash fences carries the Running blocks note"
 lint_report unquoted "commands: every \$CLAUDE_PLUGIN_ROOT in a fence or command span is double-quoted"
+lint_report arg-placeholder "commands: no unbraced \$N in a fence (the skill loader puts an argument there; write \${1}, or awk -v f=N)"
 
 n_fences="$(find "$FENCES" -name '*.sh' | wc -l | tr -d ' ')"
 for sh in $SHELLS; do
@@ -258,13 +264,33 @@ EOF
 
 # ---- Argument parsing blocks, run in every shell ----------------------------
 
+# The blocks below run as the skill loader hands them over: $ARGUMENTS becomes
+# the argument text as typed, $ARGUMENTS[N] and an unbraced $N the argument at
+# 0-based index N (shell-style quoting), and nothing adds a `set --` for them.
+# A block that reads an argument any other way fails here.
+LOADER_PY="$TMP_PARENT/loader.py"
+cat > "$LOADER_PY" <<'PYEOF'
+import re, shlex, sys
+args = sys.argv[1]
+words = shlex.split(args)
+def sub(m):
+    if m.group(0) == "$ARGUMENTS":
+        return args
+    n = int(m.group(1) or m.group(2))
+    return words[n] if n < len(words) else m.group(0)
+sys.stdout.write(re.sub(r"\$ARGUMENTS\[(\d+)\]|\$ARGUMENTS|\$(\d+)", sub, sys.stdin.read()))
+PYEOF
+loaded() { # <block text> <arguments text> — the block as the skill loader writes it
+  printf '%s\n' "$1" | "$PY" "$LOADER_PY" "$2"
+}
+
 UB="$(snippet "$CMD/mi-update-blueprint.md" '^reason_kind="manual"' '^```')"
 ub_case() { # <label> <arguments text> <expected "force|kind|summary" or "FAIL">
   local sh f
   for sh in $SHELLS; do
     f="$TMP_PARENT/ub-$sh.sh"
-    printf '%s\nprintf "%%s|%%s|%%s\\n" "$force_regen" "$reason_kind" "$reason_summary"\n' \
-      "${UB//\$ARGUMENTS/$2}" > "$f"
+    { loaded "$UB" "$2"
+      printf '%s\n' 'printf "%s|%s|%s\n" "$force_regen" "$reason_kind" "$reason_summary"'; } > "$f"
     in_shell "$sh" "$f"
     t="mi-update-blueprint args ($sh): $1"
     if [[ "$3" == "FAIL" ]]; then
@@ -277,14 +303,16 @@ ub_case "--reason-kind <kind>" "--reason-kind spec-update new spec" "0|spec-upda
 ub_case "--reason-kind=<kind>" "--reason-kind=spec-update x" "0|spec-update|x"
 ub_case "no reason summary fails" "--force-regen" "FAIL"
 ub_case "--reason-kind without a value fails" "--reason-kind" "FAIL"
+ub_case "--reason-kind=<kind> then a two-word reason" "--reason-kind=spec-update fix schema" "0|spec-update|fix schema"
 
-BR_PARSE="$(snippet "$CMD/mi-blueprint-review.md" '^agent="\$\{1:-\}"' '^\[\[ -n "\$agent" && -n "\$file" \]\]')"
-br_case() { # <label> <set -- arguments> <expected or FAIL>
+BR_PARSE="$(snippet "$CMD/mi-blueprint-review.md" '^set -- \$ARGUMENTS$' '^\[\[ -n "\$agent" && -n "\$file" \]\]')"
+br_case() { # <label> <arguments text> <expected or FAIL>
   local sh f
   for sh in $SHELLS; do
     f="$TMP_PARENT/br-$sh.sh"
-    printf 'set -euo pipefail\nset -- %s\n%s\nprintf "%%s|%%s|%%s|%%s|%%s|%%s|%%s\\n" "$agent" "$file" "$scope" "$auto_iter" "$batch_size" "$reference_file" "$reasoning_effort"\n' \
-      "$2" "$BR_PARSE" > "$f"
+    { printf '%s\n' 'set -euo pipefail'
+      loaded "$BR_PARSE" "$2"
+      printf '%s\n' 'printf "%s|%s|%s|%s|%s|%s|%s\n" "$agent" "$file" "$scope" "$auto_iter" "$batch_size" "$reference_file" "$reasoning_effort"'; } > "$f"
     in_shell "$sh" "$f"
     t="mi-blueprint-review args ($sh): $1"
     if [[ "$3" == "FAIL" ]]; then
@@ -298,23 +326,26 @@ br_case "flags with and without =, a value with spaces" \
 br_case "defaults with only agent and file" "claude /tmp/req.md" "claude|/tmp/req.md||5|3||medium"
 br_case "a value flag at the end without a value fails" "codex /tmp/req.md --scope" "FAIL"
 
-BC_PARSE="$(snippet "$CMD/mi-blueprint-review-consistency.md" '^agent="\$\{1:-\}"' '^\[\[ -n "\$agent" && -n "\$file" \]\]')"
+BC_PARSE="$(snippet "$CMD/mi-blueprint-review-consistency.md" '^set -- \$ARGUMENTS$' '^\[\[ -n "\$agent" && -n "\$file" \]\]')"
 for sh in $SHELLS; do
   f="$TMP_PARENT/bc-$sh.sh"
-  printf 'set -euo pipefail\nset -- codex /tmp/f.md --reasoning-effort high --auto-iter=2\n%s\nprintf "%%s|%%s|%%s|%%s\\n" "$agent" "$file" "$reasoning_effort" "$auto_iter"\n' \
-    "$BC_PARSE" > "$f"
+  { printf '%s\n' 'set -euo pipefail'
+    loaded "$BC_PARSE" "codex /tmp/f.md --reasoning-effort high --auto-iter=2"
+    printf '%s\n' 'printf "%s|%s|%s|%s\n" "$agent" "$file" "$reasoning_effort" "$auto_iter"'; } > "$f"
   in_shell "$sh" "$f"
   t="mi-blueprint-review-consistency args ($sh): both flag forms"
   if (( RC == 0 )) && [[ "$OUT" == "codex|/tmp/f.md|high|2" ]]; then ok "$t"; else ng "$t" "rc=$RC out=$OUT"; fi
 done
 
+BI_SET="$(snippet "$CMD/mi-blueprint-review-item.md" '^set -- \$ARGUMENTS$' '^agent=')"
 BI_PARSE="$(snippet "$CMD/mi-blueprint-review-item.md" '^# Parse --auto-iter / --reasoning-effort' '^\[\[ "\$auto_iter" =~')"
-bi_case() { # <label> <set -- arguments> <expected or FAIL>
+bi_case() { # <label> <arguments text> <expected or FAIL>
   local sh f
   for sh in $SHELLS; do
     f="$TMP_PARENT/bi-$sh.sh"
-    printf 'set -euo pipefail\nauto_iter=5\nreasoning_effort=medium\nset -- %s\n%s\nprintf "%%s|%%s\\n" "$auto_iter" "$reasoning_effort"\n' \
-      "$2" "$BI_PARSE" > "$f"
+    { printf '%s\n' 'set -euo pipefail' 'auto_iter=5' 'reasoning_effort=medium'
+      loaded "$BI_SET"$'\n'"$BI_PARSE" "$2"
+      printf '%s\n' 'printf "%s|%s\n" "$auto_iter" "$reasoning_effort"'; } > "$f"
     in_shell "$sh" "$f"
     t="mi-blueprint-review-item flags ($sh): $1"
     if [[ "$3" == "FAIL" ]]; then
@@ -325,6 +356,25 @@ bi_case() { # <label> <set -- arguments> <expected or FAIL>
 bi_case "flags anywhere in argv" "codex /tmp/f.md:X-1 --auto-iter 4 --reasoning-effort=high" "4|high"
 bi_case "content mode keeps the defaults" "codex some requirement text" "5|medium"
 bi_case "a trailing flag without a value fails" "codex /tmp/f.md:X-1 --auto-iter" "FAIL"
+
+AW_PARSE="$(snippet "$CMD/mi-abort-workflow.md" '^set -- \$ARGUMENTS$' '^```')"
+aw_case() { # <label> <arguments text> <expected drop_mode, or FAIL:<text the error names>>
+  local sh f
+  for sh in $SHELLS; do
+    f="$TMP_PARENT/aw-$sh.sh"
+    { printf '%s\n' 'drop_mode=""'
+      loaded "$AW_PARSE" "$2"
+      printf '%s\n' 'printf "[%s]\n" "$drop_mode"'; } > "$f"
+    in_shell "$sh" "$f"
+    t="mi-abort-workflow args ($sh): $1"
+    if [[ "$3" == FAIL:* ]]; then
+      if (( RC != 0 )) && [[ "$OUT" == *"${3#FAIL:}"* ]]; then ok "$t"; else ng "$t" "rc=$RC out=$OUT"; fi
+    elif (( RC == 0 )) && [[ "$OUT" == "$3" ]]; then ok "$t"; else ng "$t" "rc=$RC out=$OUT"; fi
+  done
+}
+aw_case "--drop-feature=requeue" "--drop-feature=requeue" "[requeue]"
+aw_case "no flag" "" "[]"
+aw_case "an unknown flag is named in the error" "--bogus" "FAIL:'--bogus'"
 
 # ---- mi-run Step 2.5 size blocks, run in every shell ------------------------
 
