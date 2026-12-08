@@ -833,6 +833,43 @@ review_file "$sb" "IR-001|fix|fixed"
 out="$(run_in "$sb" "$A" approve-guard alpha 2>/dev/null)"; rc=$?
 [[ $rc -eq 0 && -z "$out" ]] && ok "$t" || ng "$t" "rc=$rc out=$out"
 
+t="Inspector Step 0 counts every seeded failure once"
+# Runs the awk program exactly as written in the command. Case A: two seeded
+# failures in separate blocks (the old program counted only the last block).
+# Case B: one seeded failure followed by a ## section (the old program
+# counted it twice).
+prog="$(python3 - "$REPO_ROOT/commands/mi-continue.md" <<'PYEOF2'
+import re, sys
+s = open(sys.argv[1]).read()
+m = re.search(r"seeded_failed=\"\$\(awk -v f=3 '(.*?)' \"\$results_path\"\)\"", s, re.S)
+print(m.group(1) if m else '')
+PYEOF2
+)"
+res_a="$(mktemp)"; res_b="$(mktemp)"; SANDBOXES+=("$res_a" "$res_b")
+cat > "$res_a" <<'EOF'
+### S-01 — first
+- **Verdict:** fail
+- **Seeded:** true
+
+### S-02 — second
+- **Verdict:** fail
+- **Seeded:** false   ← not seeded
+
+### S-03 — third
+- **Verdict:** fail
+- **Seeded:** true
+EOF
+cat > "$res_b" <<'EOF'
+### S-01 — first
+- **Verdict:** fail
+- **Seeded:** true
+
+## Notes
+EOF
+a="$(awk -v f=3 "$prog" "$res_a" 2>&1)"
+b="$(awk -v f=3 "$prog" "$res_b" 2>&1)"
+[[ -n "$prog" && "$a|$b" == "2|1" ]] && ok "$t" || ng "$t" "got [$a|$b]"
+
 # ---- end of tests --------------------------------------------------------------
 echo
 echo "auto-mode: $pass passed, $fail failed"

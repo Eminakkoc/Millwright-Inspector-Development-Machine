@@ -1504,12 +1504,16 @@ if [[ -f "$results_path" ]]; then
   policy="$("$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get manual-test-failure-policy)"
   # seeded_failed = count of failed verdict blocks whose `Seeded:` field is `true`.
   # Computed from the verdict blocks; do NOT infer from manual-test-failure-policy.
-  seeded_failed="$(awk '
-    /^### / && /— /              { in_block=1; verdict=""; seeded=""; next }
-    /^- \*\*Verdict:\*\* /        { verdict=$3; next }
-    /^- \*\*Seeded:\*\* /         { seeded=$3 }
+  # The value is field 3, read as $f: the skill loader replaces dollar-digit
+  # references in this file with the command's arguments, should /mi-continue
+  # ever be given one.
+  # A scenario heading first counts the block it closes; END counts the last.
+  seeded_failed="$(awk -v f=3 '
+    /^### / && /— /              { if (in_block && verdict=="fail" && seeded=="true") c++; in_block=1; verdict=""; seeded=""; next }
+    /^- \*\*Verdict:\*\* /        { verdict=$f; next }
+    /^- \*\*Seeded:\*\* /         { seeded=$f }
     in_block && (/^### / || /^## /) { if (verdict=="fail" && seeded=="true") c++; in_block=0 }
-    END                           { if (verdict=="fail" && seeded=="true") c++; print (c+0) }
+    END                           { if (in_block && verdict=="fail" && seeded=="true") c++; print (c+0) }
   ' "$results_path")"
   echo "Manual test: $passed/$total passed, $failed failed (failure-policy: $policy; seeded $seeded_failed/$failed failures)."
 fi
