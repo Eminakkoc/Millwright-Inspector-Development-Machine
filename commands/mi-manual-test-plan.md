@@ -391,9 +391,31 @@ else
   requirements_id="$("$CLAUDE_PLUGIN_ROOT/scripts/frontmatter.sh" get "$data_root/workflow-stream/$active_feature/blueprints/current/requirements.md" id)"
   requirements_field="!RAW!requirements-id: $requirements_id"
 fi
+
+# Write the frontmatter and the empty section skeleton. The template has no body
+# placeholders: init takes these eight values only, and the sections are filled
+# below with Edit. Replace <seed-family-id> with preserved_seed_family_id from
+# Step 1, or with a fresh "$CLAUDE_PLUGIN_ROOT/scripts/uuid.sh" value when Step 1
+# found none. A literal <seed-family-id> fails the schema's uuid check.
+plan_path="$("$CLAUDE_PLUGIN_ROOT/scripts/blueprints.sh" manual-test-plan-path "$active_feature")"
+run_root="$("$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get worktree-path)"
+if [[ -z "$run_root" || "$run_root" == "null" ]]; then
+  run_root="$("$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get git-worktree-dir)"
+fi
+"$CLAUDE_PLUGIN_ROOT/scripts/frontmatter.sh" init manual-test-plan "$plan_path" \
+  "PLAN_REVISION_ID=$("$CLAUDE_PLUGIN_ROOT/scripts/uuid.sh")" \
+  "SEED_FAMILY_ID=<seed-family-id>" \
+  "FEATURE=$active_feature" \
+  "BASE_COMMIT=$("$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get base-commit)" \
+  "HEAD_AT_GENERATION=$(git rev-parse HEAD)" \
+  "RUN_ROOT=$run_root" \
+  "ACTIVATION_ID=$("$CLAUDE_PLUGIN_ROOT/scripts/progress.sh" get activation-id)" \
+  "REQUIREMENTS_FIELD=$requirements_field"
 ```
 
-Pass `REQUIREMENTS_FIELD=$requirements_field` to `frontmatter.sh init manual-test-plan` alongside the other substitutions. The `ft_mode=0` branch renders the exact `requirements-id: <uuid>` line it always has — confirmed by rendering the template before and after this conversion with the same inputs and diffing (see the task report); the ordinary output is byte-identical. When Step 1.5 already ran this same resolution for the `ft_mode=1` regeneration path (an existing plan was present), its `current_ids`/`ids_csv` may be reused here instead of recomputing; on the first-ever render for an entry, Step 1.5 was skipped (no `plan_path` yet) so this is the only place the resolution happens.
+**Then fill the body with `Edit`.** `init` leaves the four sections below as headings with guide comments. Write each section's content under its guide comment, as the list below describes, and leave the comments in place. Do not pass the body as `init` values: the template has no body placeholders, and `init` refuses any `{{…}}` it cannot fill.
+
+The `REQUIREMENTS_FIELD` value: the `ft_mode=0` branch renders the exact `requirements-id: <uuid>` line it always has — confirmed by rendering the template before and after this conversion with the same inputs and diffing (see the task report); the ordinary output is byte-identical. When Step 1.5 already ran this same resolution for the `ft_mode=1` regeneration path (an existing plan was present), its `current_ids`/`ids_csv` may be reused here instead of recomputing; on the first-ever render for an entry, Step 1.5 was skipped (no `plan_path` yet) so this is the only place the resolution happens.
 
 The body has four top-level sections:
 

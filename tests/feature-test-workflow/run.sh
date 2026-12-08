@@ -951,10 +951,48 @@ render_mtp() {
     "HEAD_AT_GENERATION=2222222" \
     "RUN_ROOT=/tmp/demo" \
     "ACTIVATION_ID=44444444-4444-4444-8444-444444444444" \
-    "REQUIREMENTS_FIELD=$2" \
-    "SERVICES_BLOCK=none" "ENV_VARS_BLOCK=none" "INSTALL_BLOCK=none" "SEED_BLOCK=none" \
-    "TERMINAL_COMMANDS=none" "SCENARIOS=none" "COVERAGE_NOTES=none"
+    "REQUIREMENTS_FIELD=$2"
 }
+
+# The template has no body placeholders: init takes the frontmatter values only
+# and writes the section skeleton; Step 5 fills the sections with Edit.
+t="template: manual-test-plan.md.tmpl has no placeholder outside its frontmatter"
+if python3 - "$MI_MTP_TMPL" <<'PYEOF'; then ok "$t"; else ng "$t" "a {{...}} placeholder sits in the body (init would refuse to render it)"; fi
+import re, sys
+s = open(sys.argv[1]).read()
+m = re.match(r'^---\n.*?\n---\n(.*)$', s, re.S)
+body = m.group(1).replace('{{FEATURE}}', '')  # the title line repeats the feature name
+sys.exit(1 if re.search(r'\{\{[A-Z][A-Z0-9_]*\}\}', body) else 0)
+PYEOF
+
+t="template: a frontmatter-only render keeps the four section headings, in order"
+sandbox="$(mktemp -d)"; SANDBOXES+=("$sandbox")
+if render_mtp "$sandbox/skeleton.md" '!RAW!requirements-id: 33333333-3333-4333-8333-333333333333' >/dev/null 2>&1 \
+   && python3 - "$sandbox/skeleton.md" <<'PYEOF'
+import sys
+s = open(sys.argv[1]).read()
+pos = -1
+for h in ('## 1. Prerequisites', '### 1.1. ', '### 1.2. ', '### 1.3. ', '### 1.4. ',
+          '## 2. What to run', '## 3. Test scenarios', '## 4. Coverage notes'):
+    i = s.find(h, pos + 1)
+    if i < 0:
+        sys.exit(1)
+    pos = i
+PYEOF
+then
+  ok "$t"
+else
+  ng "$t" "the skeleton render failed or lost a section heading"
+fi
+
+t="test plan: Step 5 calls init with the frontmatter values, then fills the body with Edit"
+if grep -qF '"$CLAUDE_PLUGIN_ROOT/scripts/frontmatter.sh" init manual-test-plan "$plan_path"' "$MI_MTP" \
+   && grep -qF '"REQUIREMENTS_FIELD=$requirements_field"' "$MI_MTP" \
+   && grep -qF '**Then fill the body with `Edit`.**' "$MI_MTP"; then
+  ok "$t"
+else
+  ng "$t" "Step 5 does not show the init call and the Edit fill"
+fi
 
 t="template: ordinary (ft_mode=0) render emits the singular field and validates"
 sandbox="$(mktemp -d)"; SANDBOXES+=("$sandbox")
