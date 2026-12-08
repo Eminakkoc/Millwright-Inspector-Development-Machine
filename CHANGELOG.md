@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.18.0 — Shell portability and argument fixes
+
+Fixes for commands that ran differently on macOS and in zsh, and for commands that read their arguments wrongly.
+
+- **Blueprint history is read correctly on macOS and in zsh.** The history lookups used a `sed` pattern that macOS `sed` doesn't support, so they found no versions. That kept `history-baseline-version` at 0, so the stage-4 drift check could take an older `spec-update` for this cycle's and skip the drift question. The recovery checks in `/mi-continue`, `/mi-complete-workflow` and `/mi-update-blueprint` now see finished versions too. A feature with no history yet no longer stops the block with `no matches found` in zsh.
+- **Commands see their arguments.** `/mi-blueprint-review`, `/mi-blueprint-review-consistency`, `/mi-blueprint-review-item` and `/mi-abort-workflow` now load the arguments you type. `/mi-update-blueprint --reason-kind=spec-update <reason>` records the kind and the reason as given.
+- **Free text is taken as typed.** An apostrophe, quote, backtick or `$( )` in `/mi-update-blueprint`'s reason or `/mi-blueprint-review-item`'s content is kept as plain text. A reason like "the API's shape changed" works.
+- **The stage-5 summary counts every seeded failure once.** The `seeded S/F failures` figure on the manual-test summary line now counts failures in every block, not just the last one.
+- **The manual-test plan renders.** `/mi-manual-test-plan` Step 5 creates the plan with its frontmatter values and then fills each section, so the template's placeholders no longer stop it.
+- **The change-summary gate names the cause.** When `/mi-manual-test-plan` refuses, it now says whether `change-summary.md` is stale or missing, rather than "exited 0".
+- **The `/effort xhigh` suggestion fires only for greenfield work.** The grounding report's guide comment no longer counts as a greenfield item.
+- **Doc pointers lead somewhere.** Commands, scripts, schemas and templates now point at the project-doc section or command step that holds each rule, replacing seven design plans that had been merged into `docs/millwright-inspector-project.md`. `/mi-doctor`'s hints for missing plugin files now say to reinstall the plugin.
+- **New checks keep these fixed.** `tests/shell-portability` checks every command block for unsupported `sed` patterns, loops over file patterns, unbraced `$N` argument references, argument text in comments and `$?` read inside `if !`. It runs the history helpers and argument parsing in bash and zsh. `tests/lint` checks that every cited `docs/*.md` file exists.
+
 ## 1.17.1 — Scriptorium review fixes
 
 Fixes from the scriptorium test runs.

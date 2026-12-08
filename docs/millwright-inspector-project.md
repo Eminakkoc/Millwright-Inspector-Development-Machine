@@ -2256,13 +2256,13 @@ Linux, Git Bash on Windows. So every fenced `bash` block in `commands/*.md` and
   one item per line, as `/mi-run` Step 2.5 does when it pipes its per-file sizes into `awk`
 - no 0-based arrays (zsh arrays start at 1): parse arguments with `set --` and a
   `while [[ $# -gt 0 ]]; case "${1}" …; shift` loop
-- *(1.17.2)* a command reads its arguments with `set -- $ARGUMENTS` at the top of the
+- *(1.18.0)* a command reads its arguments with `set -- $ARGUMENTS` at the top of the
   parsing block, then braced positional references (`${1}`, `${2:-}`), never an unbraced
   `$1`. The Bash tool starts every block with no positional parameters. The skill loader
   replaces an unbraced dollar-digit with the command's argument at that 0-based index
   (`$1` is the *second* argument) before the shell sees the block, and braces keep it
   out. That goes for `awk` fields too: pass the number in, `awk -v f=2 '$f == …'`
-- *(1.17.2)* free-text arguments (`/mi-update-blueprint`'s reason, `/mi-blueprint-review-item`'s
+- *(1.18.0)* free-text arguments (`/mi-update-blueprint`'s reason, `/mi-blueprint-review-item`'s
   Mode B content) never go through `set -- $ARGUMENTS`: the loader pastes the text as typed
   into the block, so the shell would run it as code, and one apostrophe stops the block.
   Read them with a quoted heredoc (`IFS= read -r -d '' raw_args <<'MI_ARGS_END' || true`,
@@ -2278,14 +2278,14 @@ Linux, Git Bash on Windows. So every fenced `bash` block in `commands/*.md` and
   it. Write such a program to a file first, or keep the heredoc outside `$( … )`
 - no recursive `rm`: `blueprints.sh clear-current` and `clear-implementation` own the
   plugin's folder deletes
-- *(1.17.2)* no `for` loop or `ls` over a file pattern (`"$hist"/v[0-9]*`): when it
+- *(1.18.0)* no `for` loop or `ls` over a file pattern (`"$hist"/v[0-9]*`): when it
   matches nothing — a missing folder included — zsh stops the whole block. List with
   `find … -name '<pattern>'` and loop with `while IFS= read -r x; do …; done < <(find …)`
-- *(1.17.2)* no `\+` in a `sed` basic regex: macOS `sed` silently matches nothing. Write
+- *(1.18.0)* no `\+` in a `sed` basic regex: macOS `sed` silently matches nothing. Write
   `[0-9][0-9]*`, not `[0-9]\+`
 - declare each `local` once, at the top of the function: zsh prints a local declared
   again without a value, and that line lands in the function's captured output
-- *(1.17.2)* never read `$?` inside `if ! cmd; then`: there it is the status of the
+- *(1.18.0)* never read `$?` inside `if ! cmd; then`: there it is the status of the
   negated condition, always 0. Capture it first: `rc=0; cmd || rc=$?; if (( rc != 0 ))`
 
 Each command carries a **Running blocks** note telling Claude to run blocks as written,
