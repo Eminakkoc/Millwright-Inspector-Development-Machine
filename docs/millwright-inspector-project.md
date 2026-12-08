@@ -2285,6 +2285,8 @@ Linux, Git Bash on Windows. So every fenced `bash` block in `commands/*.md` and
   `[0-9][0-9]*`, not `[0-9]\+`
 - declare each `local` once, at the top of the function: zsh prints a local declared
   again without a value, and that line lands in the function's captured output
+- *(1.17.2)* never read `$?` inside `if ! cmd; then`: there it is the status of the
+  negated condition, always 0. Capture it first: `rc=0; cmd || rc=$?; if (( rc != 0 ))`
 
 Each command carries a **Running blocks** note telling Claude to run blocks as written,
 with the Bash tool and never inside `bash -c`. When a block broke in zsh, Claude wrapped

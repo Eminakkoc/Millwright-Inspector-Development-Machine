@@ -76,6 +76,8 @@ checks = {
 # command's argument at that 0-based index before the shell sees the block.
 arg_placeholder = re.compile(r"(?<!\\)\$[0-9]")
 split_marker = re.compile(r"shellcheck\s+disable=.*\bSC(2086|2206|2207)\b")
+negated_if_rx = re.compile(r"^(el)?if\s+!\s.*;\s*then$")
+negated_status = re.compile(r"^(local\s+)?\w+=\"?\$\?")
 fence_open = re.compile(r"^(\s*)```bash\s*$")
 fence_close = re.compile(r"^\s*```\s*$")
 # A <placeholder> the agent fills in; never a heredoc (<<) or a redirect.
@@ -165,8 +167,16 @@ for path in paths:
             i += 1
         i += 1
         n_fences += 1
+        negated_if = None  # line of the last `if ! …; then`, until a statement follows it
         for k, line in enumerate(body):
             where = f"{name}:{start + k + 1}"
+            # Inside `if ! cmd; then`, $? is the negated condition's status
+            # (always 0), not cmd's. Capture it first: `rc=0; cmd || rc=$?`.
+            stripped = line.strip()
+            if stripped and not stripped.startswith("#"):
+                if negated_if and negated_status.match(stripped):
+                    print(f"negated-status\t{where}\t$? read right after: {negated_if}")
+                negated_if = stripped if negated_if_rx.match(stripped) else None
             if split_marker.search(line):
                 print(f"word-splitting\t{where}\t{line.strip()}")
             if line.lstrip().startswith("#"):
@@ -206,6 +216,7 @@ lint_report recursive-rm "fences: no recursive rm (blueprints.sh clear-* owns fo
 lint_report shell-wrapper "fences: no bash -c / sh -c / zsh -c"
 lint_report sed-plus "fences: no \\+ in a sed basic regex (macOS sed has none)"
 lint_report file-pattern "fences: no for loop or ls over a file pattern (zsh stops the block on no match; use find)"
+lint_report negated-status "fences: no \$? read inside if ! …; then (it is the negated condition's status, always 0)"
 lint_report missing-note "commands: every command with bash fences carries the Running blocks note"
 lint_report unquoted "commands: every \$CLAUDE_PLUGIN_ROOT in a fence or command span is double-quoted"
 lint_report arg-placeholder "commands: no unbraced \$N in a fence, no \$ARGUMENTS in a fence comment (the skill loader puts an argument there; write \${1}, or awk -v f=N)"

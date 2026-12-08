@@ -870,6 +870,41 @@ a="$(awk -v f=3 "$prog" "$res_a" 2>&1)"
 b="$(awk -v f=3 "$prog" "$res_b" 2>&1)"
 [[ -n "$prog" && "$a|$b" == "2|1" ]] && ok "$t" || ng "$t" "got [$a|$b]"
 
+# fence_after <file> <marker>: print the first ```bash fence after <marker>.
+fence_after() {
+  python3 - "$REPO_ROOT/$1" "$2" <<'PYEOF2'
+import re, sys
+s = open(sys.argv[1]).read()
+i = s.find(sys.argv[2])
+m = re.compile(r'```bash\n(.*?)```', re.S).search(s, i) if i >= 0 else None
+if not m:
+    sys.exit(1)
+print(m.group(1), end='')
+PYEOF2
+}
+
+# The manual-test-plan change-summary gate names the cause of a refusal. It
+# used to read $? inside `if ! cmd; then`, which is always 0, so every refusal
+# said "exited 0". Runs the fence as written against a stub commits.sh.
+gate="$(fence_after commands/mi-manual-test-plan.md '**Change-summary freshness gate.**')"
+gate_root="$(mktemp -d)"; SANDBOXES+=("$gate_root")
+mkdir -p "$gate_root/scripts"
+printf '#!/usr/bin/env bash\nexit "$GATE_RC"\n' > "$gate_root/scripts/commits.sh"
+chmod +x "$gate_root/scripts/commits.sh"
+for sh in bash zsh; do
+  command -v "$sh" >/dev/null 2>&1 || continue
+  for want in "1:is stale" "2:is missing" "0:"; do
+    rc_in="${want%%:*}"; text="${want#*:}"
+    t="mi-manual-test-plan change-summary gate ($sh): change-summary-fresh exit $rc_in"
+    out="$(CLAUDE_PLUGIN_ROOT="$gate_root" GATE_RC="$rc_in" active_feature=alpha "$sh" -c "$gate" 2>&1)"; rc_out=$?
+    if [[ "$rc_in" == 0 ]]; then
+      [[ -n "$gate" && $rc_out -eq 0 && -z "$out" ]] && ok "$t" || ng "$t" "rc=$rc_out out=$out"
+    else
+      [[ -n "$gate" && $rc_out -eq 1 && "$out" == *"$text"* ]] && ok "$t" || ng "$t" "rc=$rc_out out=$out"
+    fi
+  done
+done
+
 # ---- end of tests --------------------------------------------------------------
 echo
 echo "auto-mode: $pass passed, $fail failed"

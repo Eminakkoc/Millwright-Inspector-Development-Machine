@@ -283,8 +283,11 @@ All codebase search performed during plan generation runs from `RUN_ROOT`.
 **Change-summary freshness gate.** `commits.sh change-summary-fresh` is a check, NOT a regenerator — exit 0 = fresh cache hit, exit 1 = stale, exit 2 = missing. Refuse with a recovery diagnostic if the summary isn't fresh:
 
 ```bash
-if ! "$CLAUDE_PLUGIN_ROOT/scripts/commits.sh" change-summary-fresh "$active_feature"; then
-  rc=$?
+# Capture the status before testing it: inside `if ! cmd; then`, $? is the
+# status of the negated condition (always 0), not of cmd.
+rc=0
+"$CLAUDE_PLUGIN_ROOT/scripts/commits.sh" change-summary-fresh "$active_feature" || rc=$?
+if (( rc != 0 )); then
   case "$rc" in
     1) echo "error: change-summary.md is stale for $active_feature; run /mi-draw-diagrams (or /mi-generate-implementation-diagrams) to regenerate, then re-run /mi-manual-test-plan." >&2 ;;
     2) echo "error: change-summary.md is missing for $active_feature; run /mi-draw-diagrams (or /mi-generate-implementation-diagrams) to regenerate, then re-run /mi-manual-test-plan." >&2 ;;
