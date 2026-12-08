@@ -62,6 +62,8 @@ checks = {
         (re.compile(r"\bread\s+(-[a-zA-Z]+\s+)*-[a-zA-Z]*a"), "read -a"),
         (re.compile(r"\bPIPESTATUS\b"), "PIPESTATUS"),
     ],
+    # GNU coreutils 9.x warns on cp -n, and some 9.x releases exit 1 when it skips.
+    "cp-n": [(re.compile(r"(^|[\s;&|(])cp\s+(-[a-zA-Z]*\s+)*-[a-zA-Z]*n\b"), "cp -n")],
     "recursive-rm": [(re.compile(r"(^|[\s;&|(])rm\s+(-[a-zA-Z]*[rR])"), "rm -r")],
     "shell-wrapper": [(re.compile(r"(^|[\s;&|(`])(bash|sh|zsh)\s+-[a-zA-Z]*c\b"), "bash -c / sh -c / zsh -c")],
     # macOS sed has no \+ in a basic regex: it silently matches nothing.
@@ -212,6 +214,7 @@ lint_report() { # <category> <label>
 }
 lint_report bash-only "fences: no bash-only syntax (shopt, \${!x}, declare -A, mapfile, read -a, PIPESTATUS)"
 lint_report word-splitting "fences: no word-splitting reliance (shellcheck SC2086/SC2206/SC2207 disables)"
+lint_report cp-n "fences: no cp -n (GNU coreutils warns or fails on it; test the target with [[ -e ]] first)"
 lint_report recursive-rm "fences: no recursive rm (blueprints.sh clear-* owns folder deletes)"
 lint_report shell-wrapper "fences: no bash -c / sh -c / zsh -c"
 lint_report sed-plus "fences: no \\+ in a sed basic regex (macOS sed has none)"

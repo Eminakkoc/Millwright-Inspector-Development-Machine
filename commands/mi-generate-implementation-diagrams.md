@@ -292,14 +292,17 @@ You are a fresh sub-agent invoked from `mi-generate-implementation-diagrams` (St
 
 ### Phase 2 — Seed `<diagrams_dir>` from `<blueprint_diagrams_dir>`
 
-Stage 5 review and stage 8 archival both expect `<diagrams_dir>` to be a complete diagram set — one file per subject, matching the stage-2 set. Seed the `.puml` files from the blueprint folder before any selective re-rendering. `cp -n` ensures idempotent re-runs preserve already-generated implementation versions. Copy ONLY `.puml` files — do NOT copy `README.md` (the schemas are deliberately distinct).
+Stage 5 review and stage 8 archival both expect `<diagrams_dir>` to be a complete diagram set — one file per subject, matching the stage-2 set. Seed the `.puml` files from the blueprint folder before any selective re-rendering. An existing file is never overwritten, so re-runs preserve already-generated implementation versions. Copy ONLY `.puml` files — do NOT copy `README.md` (the schemas are deliberately distinct).
 
 ```bash
 if [[ -d "<blueprint_diagrams_dir>" ]]; then
   # find, not a shell pattern: zsh stops the block when no .puml file exists.
   while IFS= read -r puml; do
     [[ -f "$puml" ]] || continue
-    cp -n "$puml" "<diagrams_dir>/$(basename "$puml")"
+    # Test first, not cp -n: GNU coreutils 9.x warns on -n, and some 9.x
+    # releases exit 1 when -n skips a file.
+    dst="<diagrams_dir>/$(basename "$puml")"
+    [[ -e "$dst" ]] || cp "$puml" "$dst"
   done < <(find "<blueprint_diagrams_dir>" -mindepth 1 -maxdepth 1 -name '*.puml' 2>/dev/null)
 fi
 ```
