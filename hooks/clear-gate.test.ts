@@ -88,11 +88,14 @@ test('the cycle check runs quest.sh has-active from the project folder', async (
   await $.turn.complete({ answer: AUTO, durationMs: 1, isAborted: false, turnId: 't5', reason: 'answer' })
   await clock.advance(1000)
   expect(checks.length).toBe(1)
-  expect(checks[0].argv[0]).toBe('bash')
-  expect(checks[0].argv[1].endsWith('/scripts/quest.sh')).toBe(true)
-  expect(checks[0].argv[2]).toBe('has-active')
-  expect(checks[0].cwd).toBe(ROOT)
-  expect(checks[0].env.MI_DATA_ROOT).toBeUndefined()
+  const [check] = checks
+  if (!check) throw new Error('the hook made no cycle check')
+  const [cmd, script, arg] = check.argv
+  expect(cmd).toBe('bash')
+  expect(script?.endsWith('/scripts/quest.sh')).toBe(true)
+  expect(arg).toBe('has-active')
+  expect(check.cwd).toBe(ROOT)
+  expect(check.env.MI_DATA_ROOT).toBeUndefined()
 })
 
 test('a data_root setting naming another folder does not hide the cycle', { options: { data_root: 'table' } }, async ($, on) => {
