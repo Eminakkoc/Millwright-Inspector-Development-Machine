@@ -1,5 +1,42 @@
 # Changelog
 
+## 1.19.0 — Express mode
+
+A third way to run a cycle. Express mode takes each feature from blueprint to completion by itself, and stops only where a decision is yours.
+
+### Express mode
+
+- **Turning it on.** `/mi-run <folders> --express` starts a cycle in express mode. `/mi-express on` / `off` switches it mid-cycle, and `/mi-express` alone shows the state. A cycle runs in exactly one mode (default, auto or express), so `/mi-express on` turns auto off and `/mi-auto on` turns express off. Giving both `--express` and `--auto` prints the usage line and creates nothing.
+- **The mode prompt.** When you confirm the todo-item order at stage 1.5, the millwright names the cycle's mode (`Mode: **<mode>**`). `/mi-continue` keeps it. `/mi-continue default`, `/mi-continue auto [brainstorming|direct|auto]` or `/mi-continue express` switches it before the first feature starts.
+- **What express answers.** Express answers everything auto mode answers, and more:
+  - It approves its own blueprint.
+  - It takes the first `## GIT BRANCH` candidate.
+  - It installs only the skills your journal asked for.
+  - It implements in `direct` mode.
+  - After implementation it writes, runs and scores the manual tests itself. The findings go straight to a `direct` fix session that approves its own fixes. It never marks a finding `wontfix`; one it can't fix stays open for you.
+- **No diagrams.** Express draws no blueprint or implementation diagrams. The blueprint still counts as complete, stage 4 writes only the change summary, and every diagram question is answered and logged.
+- **Where express stops.** It stops at three points:
+  - scope-expanding findings from the blueprint review;
+  - the questions implementation recorded instead of asking, walked through once after the last commit;
+  - findings still open after the review session.
+
+  Each one shows a single item per reply, in a shared seven-part layout (`templates/walkthrough-format.md`). Express also stops on a failed precondition, and at clear gates while `auto_clear` is off.
+- **Status line.** It shows ` EXPRESS` while express is in force, the way ` AUTO` shows auto mode.
+
+### Mode switches and walkthroughs
+
+- **Mode switches take effect from the next todo item**, in auto mode as well as express. A feature already running finishes in the mode it started in.
+- **`/mi-blueprint-review` Phase E** walks through scope-expanding findings in the same seven-part layout, in every mode.
+
+### Clear-gate hook
+
+- **More gate wording.** The hook also reads "type `/clear`, and then `/mi-continue`" as a gate.
+- **Only inside a cycle.** It acts only while a quest cycle is active. A gate sentence quoted outside a cycle (in a `/mi-scriptorium` walkthrough, say) leaves the session as it is.
+
+### Fixes
+
+- **Diagram seeding runs quietly on Linux.** The `.puml` seed step no longer uses `cp -n`, which GNU coreutils 9.x warns about. That warning failed the 1.18.0 Linux test run. `tests/shell-portability` now flags `cp -n` in any command block.
+
 ## 1.18.0 — Shell portability and argument fixes
 
 Fixes for commands that ran differently on macOS and in zsh, and for commands that read their arguments wrongly.
